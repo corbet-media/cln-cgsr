@@ -1,0 +1,18 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a003",
+  "kind": "report.document",
+  "rough": true,
+  "brief": {
+    "title": "Rough skeleton for winter capacity review",
+    "summary": "Placeholder skeleton verifying chapter, figure, and table marks before contracted sheets arrive.",
+    "reference": "RPT-2026-Q4-03",
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "internal"
+    }
+  },
+  "requestedAt": "2026-12-28T10:10:00.000Z[UTC]"
+}

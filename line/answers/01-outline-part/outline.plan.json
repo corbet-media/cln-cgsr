@@ -1,0 +1,14 @@
+{
+  "title": "Map cache locking fix",
+  "summary": "Two-part outline connecting fault analysis and repair steps across an analytical report.",
+  "parts": [
+    {
+      "id": "problem",
+      "about": "Tile cache lock contention during parallel builds."
+    },
+    {
+      "id": "remedy",
+      "about": "Atomic temporary rename in the build cache."
+    }
+  ]
+}

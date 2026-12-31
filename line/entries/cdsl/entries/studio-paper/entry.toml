@@ -1,0 +1,19 @@
+contract = 1
+about = "Light neutral studio paper look for line testing."
+state = "draft"
+
+[fields]
+polarity = "light"
+ground = "#ffffff"
+surface = "#f8fafc"
+surface-alt = "#f1f5f9"
+ink = "#0f172a"
+ink-muted = "#475569"
+accent = "#0072b2"
+accent-ink = "#ffffff"
+border = "#cbd5e1"
+palette = ["#1E3A8A", "#0EA5E9"]
+radius = 8
+border-width = 1
+elevation = "flat"
+type-base = 16

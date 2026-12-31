@@ -1,0 +1,133 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000b003",
+  "kind": "report.document",
+  "entries": {
+    "brand": "northline",
+    "graphic": "clean-report",
+    "look": "studio-paper",
+    "tone": "clear"
+  },
+  "brief": {
+    "title": "Graphics Contract Verification",
+    "summary": "Verifies chart, icon, diagram, card, and picture-dependent markup contracts.",
+    "chapters": [
+      {
+        "id": "visual-summary",
+        "title": "Rendered graphics",
+        "paragraphs": [
+          "Each graphic role in this chapter tests one contracted graphic kind through cgsg."
+        ],
+        "figures": [
+          {
+            "id": "stage-latency",
+            "caption": "Tile render duration by stage.",
+            "graphicPart": {
+              "role": "fig-chart",
+              "kind": "graphic.chart",
+              "brief": {
+                "chart": "bar",
+                "title": "Tile render duration by stage",
+                "takeaway": "Disk flush takes most frame time.",
+                "series": [
+                  {
+                    "name": "Milliseconds",
+                    "points": [
+                      { "x": "Fetch", "y": 12 },
+                      { "x": "Draw", "y": 18 },
+                      { "x": "Flush", "y": 49 }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "lock-icon",
+            "caption": "Cache lock badge.",
+            "graphicPart": {
+              "role": "fig-icon",
+              "kind": "graphic.icon",
+              "brief": {
+                "name": "cache-lock",
+                "shapes": [
+                  { "type": "line", "x1": 6, "y1": 10, "x2": 18, "y2": 10 },
+                  { "type": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 20 }
+                ]
+              }
+            }
+          },
+          {
+            "id": "write-flow",
+            "caption": "Atomic write sequence.",
+            "graphicPart": {
+              "role": "fig-diagram",
+              "kind": "graphic.diagram",
+              "brief": {
+                "title": "Tile cache lock flow",
+                "direction": "left-to-right",
+                "nodes": [
+                  { "id": "read", "label": "Check lock" },
+                  { "id": "write", "label": "Write temp" },
+                  { "id": "swap", "label": "Rename file" }
+                ],
+                "edges": [
+                  { "from": "read", "to": "write" },
+                  { "from": "write", "to": "swap" }
+                ]
+              }
+            }
+          },
+          {
+            "id": "conflict-card",
+            "caption": "Conflict count summary card.",
+            "graphicPart": {
+              "role": "fig-card",
+              "kind": "graphic.card",
+              "brief": {
+                "title": "Write conflicts eliminated",
+                "kicker": "CACHE",
+                "number": {
+                  "value": "0",
+                  "label": "corrupt tiles",
+                  "delta": "-14 / wk"
+                },
+                "text": "Atomic renames prevent partial reads."
+              }
+            }
+          },
+          {
+            "id": "annotated-flow",
+            "caption": "Annotated atomic write barrier.",
+            "graphicPart": {
+              "role": "fig-markup",
+              "kind": "graphic.markup",
+              "inputPart": "fig-diagram",
+              "brief": {
+                "title": "Annotated write path",
+                "items": [
+                  {
+                    "type": "frame",
+                    "id": "hot-step",
+                    "x": 350,
+                    "y": 200,
+                    "width": 300,
+                    "height": 400,
+                    "label": "Atomic barrier"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "rights": {
+      "holder": "Northline Press",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "general"
+    }
+  },
+  "requestedAt": "2026-12-29T18:10:00.000Z[UTC]"
+}

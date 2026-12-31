@@ -1,0 +1,33 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000b001",
+  "kind": "report.document",
+  "zone": "public",
+  "entries": {
+    "brand": "northline",
+    "outline": "problem-first",
+    "tone": "clear"
+  },
+  "brief": {
+    "title": "Map cache locking fix",
+    "summary": "Two-part outline connecting fault analysis and repair steps across an analytical report.",
+    "outlinePart": {
+      "role": "report-outline",
+      "brief": {
+        "topic": "Parallel build tile cache locking",
+        "title": "Map cache locking fix",
+        "aim": "inform",
+        "flow": "linear",
+        "unit": "words"
+      }
+    },
+    "chapters": [],
+    "rights": {
+      "holder": "Northline Press",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "general"
+    }
+  },
+  "requestedAt": "2026-12-29T18:00:00.000Z[UTC]"
+}

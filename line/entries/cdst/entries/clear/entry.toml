@@ -1,0 +1,35 @@
+contract = 1
+about = "Calm, plain-spoken guide for technical prose and short copy."
+state = "draft"
+
+[fields]
+character = ["clear", "candid", "grounded", "unhurried"]
+signature = "Short active instructions that state the cause first."
+never = ["never say \"simply\"", "never say \"just\""]
+formality = "conversational"
+warmth = "warm"
+enthusiasm = "matter-of-fact"
+respect = "candid"
+directness = "direct"
+certainty = "assertive"
+speaker = "impersonal"
+reader = "second-person"
+language-tag = "en-GB"
+written-for = "prose"
+sentence-structure = "paratactic"
+sentence-rhythm = "varied"
+sentence-length = 16
+paragraph-length = 3
+grammatical-voice = "active"
+tense = "present"
+vocabulary = "technical"
+concreteness = "concrete"
+figurative-language = "literal"
+contractions = "allowed"
+prefer-words = ["utilize -> use", "execute -> run"]
+aside-marks = ["parentheses"]
+heading-case = "sentence"
+list-use = "selective"
+emphasis = ["italics"]
+exclamation-marks = "never"
+emoji = "never"

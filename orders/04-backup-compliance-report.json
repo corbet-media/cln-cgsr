@@ -1,0 +1,40 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a004",
+  "kind": "report.document",
+  "brief": {
+    "title": "Backup Verification Compliance Report",
+    "summary": "All 14 critical datasets passed automated restore verification within the 24-hour recovery objective.",
+    "reference": "COMP-2026-12",
+    "author": "Operations Desk",
+    "date": "2026-12-28",
+    "tags": ["backups", "compliance"],
+    "chapters": [
+      {
+        "id": "restore-drills",
+        "title": "Monthly restore drills",
+        "paragraphs": [
+          "Every ZFS snapshot stream landed on cold storage and mounted cleanly in an isolated verify pool."
+        ],
+        "callouts": [
+          {
+            "title": "Pass",
+            "body": "Zero checksum mismatches across 18.4 TB of verified snapshot streams.",
+            "tone": "success"
+          }
+        ]
+      }
+    ],
+    "appendix": [
+      "Dataset inventory frozen at snapshot 2026-12-27T02:00Z.",
+      "Verification script ran with read-only mount flags."
+    ],
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "internal"
+    }
+  },
+  "requestedAt": "2026-12-28T10:15:00.000Z[UTC]"
+}

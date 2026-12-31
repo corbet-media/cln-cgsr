@@ -1,0 +1,40 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a010",
+  "kind": "report.document",
+  "brief": {
+    "title": "Annual Telemetry Retention Digest",
+    "summary": "Structured event logs stayed within 420 GB across 365 days after zstd level-6 compaction.",
+    "reference": "RPT-2026-ANN",
+    "author": "Telemetry Team",
+    "date": "2026-12-28",
+    "tags": ["telemetry", "storage", "annual"],
+    "chapters": [
+      {
+        "id": "storage-growth",
+        "title": "Annual storage footprint",
+        "paragraphs": [
+          "Compacting daily partitions reduced raw disk footprint by 4.3x with zero query latency regression."
+        ]
+      },
+      {
+        "id": "retention-policy",
+        "title": "Retention policy compliance",
+        "paragraphs": [
+          "Automated expiry swept every partition older than 365 days within two hours of UTC midnight."
+        ]
+      }
+    ],
+    "appendix": [
+      "Compression ratio measured on zstd 1.5.6.",
+      "Audit excludes ephemeral scratch directories."
+    ],
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "general"
+    }
+  },
+  "requestedAt": "2026-12-28T10:45:00.000Z[UTC]"
+}

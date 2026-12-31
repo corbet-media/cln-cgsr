@@ -1,0 +1,40 @@
+contract = 1
+
+[category.brand]
+polarity = "Sets fallback light or dark polarity in frontmatter when look.polarity is unset."
+display-name = "Prints full brand display name in report header strip and checks r.brand_text."
+slogan = "Prints recurring brand slogan in report header strip and checks r.brand_text."
+short-name = "Prints compact brand short-name in report footer strip and checks r.brand_text."
+
+[category.look]
+brand = "Resolves the referenced cdsb brand entry when no top-level brand entry overrides it."
+polarity = "Sets light or dark polarity in report frontmatter and default polarity forwarded to graphic parts."
+
+[category.page]
+look = "Resolves the referenced cdsl look entry when no top-level look entry overrides it."
+page-types = "Controls active structural blocks (front-matter TOC, appendix) in document.md."
+notes-placement = "Renders chapter notes in document.md (none, footnote, sidenote, endnote) and checks r.layout."
+header-place = "Controls whether the report header strip renders (none omits it) and checks r.layout."
+header-content = "Selects report header items (document-title, reference, author, date, section-title)."
+header-rule = "Draws (hairline) or omits (none) the horizontal rule below the report header and checks r.layout."
+footer-place = "Controls whether the report footer strip renders (none omits it) and checks r.layout."
+footer-content = "Selects report footer items (copyright, reference, date, document-title, section-title, contact)."
+footer-rule = "Draws (hairline) or omits (none) the horizontal rule above the report footer and checks r.layout."
+paragraph-gap = "Sets blank-line spacing (>= 2 emits two blank lines) between paragraphs in document.md and checks r.layout."
+
+[category.graphic]
+look = "Resolves the referenced cdsl look entry when no top-level look entry overrides it."
+number-format = "Formats numeric metric cells in Markdown tables (compact-si, grouped, plain, scientific)."
+
+[category.outline]
+unit = "Follows words unit for report word-count budgets; non-words units report size/part-size in notFollowed."
+size = "Sets target body prose word-count range [min, max] when unit is words and checks r.outline_size."
+role = "Matches outline parts to report chapters by structural role."
+part-size = "Sets target per-chapter word range when unit is words and checks r.outline_size."
+level = "Maps 1-based outline depth (level + 1, clamped 2..=6) to Markdown headings and checks r.layout."
+transition = "Applies inter-chapter transition cues (direct, signpost, pause) in document.md."
+
+[category.tone]
+language-tag = "Sets default BCP 47 language tag on the creation and frontmatter when order.language is unset."
+prefer-words = "Applies case-insensitive word-boundary avoid -> prefer swaps to report headings, prose, tables, and captions."
+heading-case = "Formats report title and chapter headings (sentence, title-ap, title-chicago, upper)."

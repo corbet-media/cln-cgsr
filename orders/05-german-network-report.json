@@ -1,0 +1,40 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a005",
+  "kind": "report.document",
+  "language": "de",
+  "brief": {
+    "title": "Betriebsbericht Netzwerklatenz",
+    "summary": "Die Paketlaufzeiten im Kernnetz blieben im vierten Quartal unter 1.8 ms im 95. Perzentil.",
+    "reference": "RPT-DE-2026-05",
+    "author": "Betriebsteam",
+    "date": "2026-12-28",
+    "chapters": [
+      {
+        "id": "messwerte",
+        "title": "Gemessene Laufzeiten",
+        "paragraphs": [
+          "Alle drei Standorte hielten das Zielband ohne Paketverlust ein."
+        ],
+        "tables": [
+          {
+            "id": "latenz-tabelle",
+            "caption": "Quartalswerte nach Standort.",
+            "headers": ["Standort", "p50 (ms)", "p95 (ms)"],
+            "rows": [
+              ["Zuerich", "0.6", "1.4"],
+              ["Basel", "0.8", "1.7"]
+            ]
+          }
+        ]
+      }
+    ],
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["CH", "DE"],
+      "audience": "internal"
+    }
+  },
+  "requestedAt": "2026-12-28T10:20:00.000Z[UTC]"
+}

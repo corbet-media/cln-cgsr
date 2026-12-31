@@ -1,0 +1,5 @@
+contract = 1
+
+[kind."report.document"]
+tool = "own"
+reason = "Deterministic Rust Markdown assembler with plain-value table formatting, escapes, and exact place marks"

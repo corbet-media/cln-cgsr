@@ -1,0 +1,14 @@
+{
+  "title": "Parallel tile cache audit",
+  "summary": "Two-part outline joining prose, metrics, and figures in one analytical report.",
+  "parts": [
+    {
+      "id": "problem",
+      "about": "Tile cache lock contention during parallel builds."
+    },
+    {
+      "id": "remedy",
+      "about": "Atomic temporary rename in the build cache."
+    }
+  ]
+}

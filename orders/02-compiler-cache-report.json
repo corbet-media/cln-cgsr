@@ -1,0 +1,46 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a002",
+  "kind": "report.document",
+  "brief": {
+    "title": "Compiler Cache Hit Rate Report",
+    "summary": "Shared build cache hit rates rose from 61% to 88% across clean CI runners after pinning Rust toolchains.",
+    "reference": "RPT-2026-Q4-02",
+    "author": "Build Engineering",
+    "date": "2026-12-28",
+    "chapters": [
+      {
+        "id": "cache-measurements",
+        "title": "Cache hit measurements",
+        "paragraphs": [
+          "Runner-to-runner variance fell once compiler versions and target triples matched exactly."
+        ],
+        "tables": [
+          {
+            "id": "cache-stats",
+            "caption": "Weekly build cache efficiency across 240 jobs.",
+            "headers": ["Week", "Jobs", "Cache Hit (%)"],
+            "rows": [
+              ["W49", "240", "61"],
+              ["W50", "245", "74"],
+              ["W51", "238", "88"]
+            ]
+          }
+        ],
+        "notes": [
+          {
+            "id": "n-scope",
+            "text": "Measurements exclude uncached release tagging jobs."
+          }
+        ]
+      }
+    ],
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "internal"
+    }
+  },
+  "requestedAt": "2026-12-28T10:05:00.000Z[UTC]"
+}

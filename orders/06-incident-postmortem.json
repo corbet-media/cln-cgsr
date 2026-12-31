@@ -1,0 +1,46 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a006",
+  "kind": "report.document",
+  "brief": {
+    "title": "Incident Postmortem: Ingress Certificate Renewal Stall",
+    "summary": "A 14-minute TLS handoff delay occurred when the staging ACME lock outlived a worker restart.",
+    "reference": "INC-2026-019",
+    "author": "Reliability Engineering",
+    "date": "2026-12-28",
+    "chapters": [
+      {
+        "id": "timeline",
+        "title": "Event timeline",
+        "paragraphs": [
+          "Automated renewal resumed immediately once stale lock lease expiry was reduced to 90 seconds."
+        ],
+        "tables": [
+          {
+            "id": "incident-events",
+            "caption": "Key timestamps in UTC.",
+            "headers": ["Time", "Event"],
+            "rows": [
+              ["03:12", "Renewal worker restarted mid-challenge"],
+              ["03:26", "Lease expired and standby renewed certificate"]
+            ]
+          }
+        ],
+        "callouts": [
+          {
+            "title": "Action Required",
+            "body": "Enforce bounded lease TTLs on every distributed lockfile.",
+            "tone": "warning"
+          }
+        ]
+      }
+    ],
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "internal"
+    }
+  },
+  "requestedAt": "2026-12-28T10:25:00.000Z[UTC]"
+}

@@ -1,0 +1,12 @@
+contract = 1
+about = "Geometric chart and card layout referencing studio-paper look."
+state = "draft"
+
+[fields]
+look = "studio-paper"
+geometry = "geometric"
+paint = "outlined-fill"
+canvas-ground = "look-ground"
+label-placement = "direct"
+number-format = "grouped"
+canvas-width = 640

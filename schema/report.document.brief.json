@@ -1,0 +1,745 @@
+{
+  "$defs": {
+    "Amount": {
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "type": "string"
+    },
+    "BriefRights": {
+      "additionalProperties": false,
+      "description": "Rights carried into `CreationInfo.rights`, stated explicitly by whoever orders.",
+      "properties": {
+        "audience": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "holder": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "license": {
+          "description": "An SPDX licence expression.",
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "territories": {
+          "description": "ISO 3166-1 alpha-2 codes, or `001` for the world.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "thirdParty": {
+          "items": {
+            "$ref": "#/$defs/BriefThirdParty"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "holder",
+        "license",
+        "territories",
+        "audience"
+      ],
+      "type": "object"
+    },
+    "BriefThirdParty": {
+      "additionalProperties": false,
+      "description": "Third-party rights entry declared on the brief.",
+      "properties": {
+        "license": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "what": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "what",
+        "license",
+        "source"
+      ],
+      "type": "object"
+    },
+    "CalloutSpec": {
+      "additionalProperties": false,
+      "description": "Highlighted callout box inside a report chapter.",
+      "properties": {
+        "body": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CalloutTone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "type": "object"
+    },
+    "CalloutTone": {
+      "description": "Callout tone level for report callout boxes.",
+      "enum": [
+        "info",
+        "success",
+        "warning",
+        "danger"
+      ],
+      "type": "string"
+    },
+    "ChapterSpec": {
+      "additionalProperties": false,
+      "description": "One logical chapter of the analytical report.",
+      "properties": {
+        "callouts": {
+          "items": {
+            "$ref": "#/$defs/CalloutSpec"
+          },
+          "type": "array"
+        },
+        "codeBlocks": {
+          "items": {
+            "$ref": "#/$defs/CodeBlockSpec"
+          },
+          "type": "array"
+        },
+        "figures": {
+          "items": {
+            "$ref": "#/$defs/FigureSpec"
+          },
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "inputRole": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "level": {
+          "format": "uint32",
+          "maximum": 6,
+          "minimum": 2,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/$defs/NoteSpec"
+          },
+          "type": "array"
+        },
+        "paragraphs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tables": {
+          "items": {
+            "$ref": "#/$defs/TableSpec"
+          },
+          "type": "array"
+        },
+        "textPart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextPartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "CodeBlockSpec": {
+      "additionalProperties": false,
+      "description": "Fenced code or methodology snippet inside a report chapter.",
+      "properties": {
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "type": "object"
+    },
+    "FigureSpec": {
+      "additionalProperties": false,
+      "description": "Figure embedded in the report from an input role or contracted `graphic.*` part.",
+      "properties": {
+        "alt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caption": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "graphicPart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraphicPartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "inputRole": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "caption"
+      ],
+      "type": "object"
+    },
+    "GraphicPartSpec": {
+      "additionalProperties": false,
+      "description": "Contracted `graphic.*` part specification for a figure.",
+      "properties": {
+        "brief": {
+          "additionalProperties": true,
+          "default": {},
+          "type": "object"
+        },
+        "entries": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "inputPart": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "optional": {
+          "default": false,
+          "type": "boolean"
+        },
+        "role": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "rough": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "words": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "Money": {
+      "additionalProperties": false,
+      "description": "An amount of money, in the form of cai's `price_limit`.",
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/Amount"
+        },
+        "currency": {
+          "description": "ISO 4217, three capital letters.",
+          "pattern": "^[A-Z]{3}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "type": "object"
+    },
+    "NoteSpec": {
+      "additionalProperties": false,
+      "description": "Footnote, sidenote, or endnote attached to a chapter.",
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "OutlinePartSpec": {
+      "additionalProperties": false,
+      "description": "Contracted `outline.plan` part specification.",
+      "properties": {
+        "brief": {
+          "additionalProperties": true,
+          "default": {},
+          "type": "object"
+        },
+        "entries": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "optional": {
+          "default": false,
+          "type": "boolean"
+        },
+        "role": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "rough": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "words": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "type": "object"
+    },
+    "TableColumnKind": {
+      "description": "Column type hint for formatting Markdown table cells (`text` preserves raw values such as\nyears or IDs; `number` applies `graphic.number-format`).",
+      "enum": [
+        "text",
+        "number"
+      ],
+      "type": "string"
+    },
+    "TablePartSpec": {
+      "additionalProperties": false,
+      "description": "Contracted `table.sheet` part specification for an analytical table.",
+      "properties": {
+        "brief": {
+          "additionalProperties": true,
+          "default": {},
+          "type": "object"
+        },
+        "entries": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "optional": {
+          "default": false,
+          "type": "boolean"
+        },
+        "role": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "rough": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "words": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "type": "object"
+    },
+    "TableSpec": {
+      "additionalProperties": false,
+      "description": "Structured data table rendered as a Markdown table, supplied inline, via `inputRole`, or\ncontracted from `table.sheet` (`tablePart`).",
+      "properties": {
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "columnTypes": {
+          "items": {
+            "$ref": "#/$defs/TableColumnKind"
+          },
+          "type": "array"
+        },
+        "headers": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "inputRole": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rows": {
+          "default": [],
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "sheet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tablePart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TablePartSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "TextPartSpec": {
+      "additionalProperties": false,
+      "description": "Contracted `text.passage` part specification for a chapter.",
+      "properties": {
+        "brief": {
+          "additionalProperties": true,
+          "default": {},
+          "type": "object"
+        },
+        "entries": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "optional": {
+          "default": false,
+          "type": "boolean"
+        },
+        "role": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "rough": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tier": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "words": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Order brief for `report.document`.",
+  "properties": {
+    "alt": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "appendix": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "author": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "chapters": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ChapterSpec"
+      },
+      "type": "array"
+    },
+    "contact": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "coverFigure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FigureSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "frontmatter": {
+      "default": true,
+      "type": "boolean"
+    },
+    "outlineInput": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outlinePart": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OutlinePartSpec"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "people": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "reference": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rights": {
+      "$ref": "#/$defs/BriefRights"
+    },
+    "subtitle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "title": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "toc": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "title",
+    "summary",
+    "rights"
+  ],
+  "title": "ReportBrief",
+  "type": "object"
+}

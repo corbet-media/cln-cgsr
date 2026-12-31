@@ -1,0 +1,24 @@
+{
+  "contract": 1,
+  "query": { "kind": "report.document" },
+  "loading": { "piece": "cdsa", "commit": "1111111111111111111111111111111111111111" },
+  "layers": [
+    { "kind": "own", "source": "cdsb", "commit": "2222222222222222222222222222222222222222" },
+    { "kind": "own", "source": "cdsp", "commit": "3333333333333333333333333333333333333333" },
+    { "kind": "own", "source": "cdso", "commit": "8888888888888888888888888888888888888888" },
+    { "kind": "own", "source": "cdsg", "commit": "7777777777777777777777777777777777777777" },
+    { "kind": "own", "source": "cdst", "commit": "9999999999999999999999999999999999999999" },
+    { "kind": "own", "source": "cdsl", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  ],
+  "pieces": [
+    { "piece": "cdsb", "commit": "2222222222222222222222222222222222222222" },
+    { "piece": "cdsp", "commit": "3333333333333333333333333333333333333333" },
+    { "piece": "cdso", "commit": "8888888888888888888888888888888888888888" },
+    { "piece": "cdsg", "commit": "7777777777777777777777777777777777777777" },
+    { "piece": "cdst", "commit": "9999999999999999999999999999999999999999" },
+    { "piece": "cdsl", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  ],
+  "rules": {},
+  "provenance": {},
+  "entries": {}
+}

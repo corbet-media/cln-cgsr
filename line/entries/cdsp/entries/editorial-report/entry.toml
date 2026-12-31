@@ -1,0 +1,17 @@
+contract = 1
+about = "Analytical report page layout with hairline rules, footnotes, and brand strips."
+state = "draft"
+
+[fields]
+character = ["open", "legible", "uncluttered"]
+signature = "Single metadata strip above the title, footnotes below chapters, and plain footer."
+never = ["never crowd sidebars over short reports"]
+look = "studio-paper"
+notes-placement = "footnote"
+header-place = "full-width"
+header-content = ["document-title", "author", "date"]
+header-rule = "hairline"
+footer-place = "full-width"
+footer-content = ["copyright", "date"]
+footer-rule = "hairline"
+paragraph-gap = 1.0

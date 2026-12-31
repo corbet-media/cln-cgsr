@@ -1,0 +1,49 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000a001",
+  "kind": "report.document",
+  "brief": {
+    "title": "Q4 Storage Latency Audit",
+    "subtitle": "Read and write tail behaviour after metadata pool isolation",
+    "summary": "Median write p95 latency dropped 18% after moving metadata journals onto dedicated NVMe mirrors.",
+    "reference": "RPT-2026-Q4-01",
+    "author": "Infrastructure Review",
+    "date": "2026-12-28",
+    "tags": ["storage", "latency", "audit"],
+    "chapters": [
+      {
+        "id": "observed-latency",
+        "title": "Observed pool latency",
+        "paragraphs": [
+          "Isolating metadata journals removed tail stalls during nightly snapshot compaction.",
+          "Bulk throughput stayed flat while p99 write variance narrowed across all four nodes."
+        ],
+        "tables": [
+          {
+            "id": "pool-metrics",
+            "caption": "Observed p95 latency before and after isolation.",
+            "headers": ["Pool", "Before (ms)", "After (ms)"],
+            "rows": [
+              ["metadata", "42", "19"],
+              ["bulk", "1240", "1180"]
+            ]
+          }
+        ],
+        "callouts": [
+          {
+            "title": "Finding",
+            "body": "Keep metadata datasets on mirrored SSDs separate from sequential archive pools.",
+            "tone": "info"
+          }
+        ]
+      }
+    ],
+    "rights": {
+      "holder": "House",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "internal"
+    }
+  },
+  "requestedAt": "2026-12-28T10:00:00.000Z[UTC]"
+}

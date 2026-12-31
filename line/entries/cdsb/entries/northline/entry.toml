@@ -1,0 +1,21 @@
+contract = 1
+about = "Sample small topographic map press brand for cgs-line verification."
+state = "draft"
+
+[fields]
+character = ["exact", "patient", "plain"]
+signature = "Warm paper ground with cobalt contour lines and a monoline N compass mark."
+never = ["drop shadows on marks", "gradients behind type"]
+accent = "#1D4ED8"
+ground = "#F8F7F4"
+ink = "#141615"
+polarity = "light"
+mark-form = "combination"
+mark-rendering = "monoline"
+clear-space = 0.25
+min-size-px = 32
+display-face = ["Fraunces"]
+body-face = ["Inter"]
+display-name = "Northline Press"
+short-name = "Northline"
+slogan = "Exact maps on warm paper."

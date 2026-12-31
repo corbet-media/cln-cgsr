@@ -1,0 +1,102 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000b005",
+  "kind": "report.document",
+  "zone": "public",
+  "entries": {
+    "brand": "northline",
+    "graphic": "clean-report",
+    "look": "studio-paper",
+    "outline": "problem-first",
+    "page": "editorial-report",
+    "tone": "clear"
+  },
+  "brief": {
+    "title": "Parallel Tile Cache Audit",
+    "summary": "Full assembly combining outline.plan, text.passage, graphic.chart, and table.sheet.",
+    "outlinePart": {
+      "role": "report-outline",
+      "brief": {
+        "topic": "Parallel tile cache audit",
+        "title": "Parallel tile cache audit",
+        "aim": "inform",
+        "flow": "linear",
+        "unit": "words"
+      }
+    },
+    "chapters": [
+      {
+        "id": "problem",
+        "title": "Lock contention analysis",
+        "textPart": {
+          "role": "prose-contention",
+          "brief": {
+            "topic": "Tile cache lock contention during parallel builds",
+            "purpose": "inform",
+            "format": "prose"
+          }
+        },
+        "tables": [
+          {
+            "id": "wait-times",
+            "caption": "Observed lock wait duration before and after repair.",
+            "columnTypes": ["text", "number"],
+            "tablePart": {
+              "role": "tbl-wait-times",
+              "brief": {
+                "title": "Observed lock wait times",
+                "summary": "Total queued milliseconds measured across workers.",
+                "tableFormat": "json",
+                "sheets": [
+                  {
+                    "id": "waits",
+                    "name": "Waits",
+                    "columns": [
+                      { "id": "phase", "header": "Phase", "kind": "text" },
+                      { "id": "wait_ms", "header": "Wait ms", "kind": "number" }
+                    ],
+                    "rows": [
+                      { "phase": "before", "wait_ms": 28800 },
+                      { "phase": "after", "wait_ms": 318.5 }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "figures": [
+          {
+            "id": "wait-chart",
+            "caption": "Worker wait time reduction.",
+            "graphicPart": {
+              "role": "fig-waits",
+              "kind": "graphic.chart",
+              "brief": {
+                "chart": "bar",
+                "title": "Worker wait time reduction",
+                "takeaway": "Atomic renames removed write-lock queues.",
+                "series": [
+                  {
+                    "name": "Milliseconds",
+                    "points": [
+                      { "x": "Before", "y": 28800 },
+                      { "x": "After", "y": 318.5 }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "rights": {
+      "holder": "Northline Press",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "general"
+    }
+  },
+  "requestedAt": "2026-12-29T18:20:00.000Z[UTC]"
+}

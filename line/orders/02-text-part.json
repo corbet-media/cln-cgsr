@@ -1,0 +1,35 @@
+{
+  "contract": 1,
+  "order": "01950000-0000-7000-8000-00000000b002",
+  "kind": "report.document",
+  "zone": "public",
+  "entries": {
+    "brand": "northline",
+    "tone": "clear"
+  },
+  "brief": {
+    "title": "Tile Cache Locking Rules",
+    "summary": "Operational prose drafted through the text.passage generator.",
+    "chapters": [
+      {
+        "id": "cache-locking",
+        "title": "Cache locking rules",
+        "textPart": {
+          "role": "prose-locking",
+          "brief": {
+            "topic": "Tile cache file locking rules",
+            "purpose": "inform",
+            "format": "prose"
+          }
+        }
+      }
+    ],
+    "rights": {
+      "holder": "Northline Press",
+      "license": "CC-BY-4.0",
+      "territories": ["001"],
+      "audience": "general"
+    }
+  },
+  "requestedAt": "2026-12-29T18:05:00.000Z[UTC]"
+}
