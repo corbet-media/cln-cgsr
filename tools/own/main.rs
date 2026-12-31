@@ -3,7 +3,7 @@
 
 #![forbid(unsafe_code)]
 
-use cgs::own::Out;
+use cgs::tools::program::Out;
 use cgs::{Refusal, Result};
 use cgsr::plan::{ToolBuildPlan, ToolBuildResult};
 use cgsr::render::render_build_plan;
@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    cgs::own::main("cgsr-own", include_str!("tool.toml"), build)
+    cgs::tools::program::main("cgsr-own", include_str!("tool.toml"), build)
 }
 
 fn build(plan: &[u8], _: &Path, out: &mut Out<'_>) -> Result<()> {

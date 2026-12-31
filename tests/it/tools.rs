@@ -364,49 +364,24 @@ fn cgsr_own_refuses_symlinks_parent_dirs_and_contract_mismatch() {
             String::from_utf8_lossy(&res.stderr)
         );
 
+        // A link further up belongs to whoever runs the tool (a linked TMPDIR): the build is made.
         let link_parent = work_dir.join("link-parent");
         symlink(&outside_dir, &link_parent).unwrap();
-        let out_ok2 = work_dir.join("out-2");
-        std::fs::create_dir_all(&out_ok2).unwrap();
-        let res_p = std::process::Command::new(bin)
-            .args(["build", "--plan"])
-            .arg(link_parent.join("plan.json"))
-            .arg("--out")
-            .arg(&out_ok2)
-            .output()
-            .unwrap();
-        assert!(
-            !res_p.status.success(),
-            "expected symlinked --plan ancestor refusal"
-        );
-        assert!(
-            String::from_utf8_lossy(&res_p.stderr).contains("symbolic link"),
-            "{}",
-            String::from_utf8_lossy(&res_p.stderr)
-        );
-
         let nested_outside = outside_dir.join("existing-out");
         std::fs::create_dir_all(&nested_outside).unwrap();
-        let res_out_anc = std::process::Command::new(bin)
+        let res_through = std::process::Command::new(bin)
             .args(["build", "--plan"])
-            .arg(&real_plan)
+            .arg(link_parent.join("plan.json"))
             .arg("--out")
             .arg(link_parent.join("existing-out"))
             .output()
             .unwrap();
         assert!(
-            !res_out_anc.status.success(),
-            "expected symlinked --out ancestor refusal"
+            res_through.status.success(),
+            "cgsr-own build through a linked folder failed: {}",
+            String::from_utf8_lossy(&res_through.stderr)
         );
-        assert!(
-            String::from_utf8_lossy(&res_out_anc.stderr).contains("symbolic link"),
-            "{}",
-            String::from_utf8_lossy(&res_out_anc.stderr)
-        );
-        assert!(
-            !nested_outside.join("document.md").exists(),
-            "must not write document.md outside via symlinked ancestor"
-        );
+        assert!(nested_outside.join("document.md").is_file());
 
         let out_leaf_link = work_dir.join("out-leaf-link");
         symlink(&nested_outside, &out_leaf_link).unwrap();
