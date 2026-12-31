@@ -14,6 +14,7 @@ use cgs_tone::{CheckOptions, CheckOutcome};
 
 use crate::plan::ReportPlan;
 use crate::style::ResolvedReportStyle;
+use cgs::noun::cdsq_answer as ans;
 
 pub const CHECKS: [(&str, ReasonCode); 9] = [
     ("r.format", ReasonCode::Format),
@@ -26,14 +27,6 @@ pub const CHECKS: [(&str, ReasonCode); 9] = [
     ("r.tone_prefer_words", ReasonCode::OffStyle),
     ("r.tone_heading_case", ReasonCode::Type),
 ];
-
-fn ans(category: &str, field: &str, measure: &str) -> CdsqAnswer {
-    CdsqAnswer {
-        category: category.to_owned(),
-        field: field.to_owned(),
-        measure: Some(measure.to_owned()),
-    }
-}
 
 fn tone_cdsq_id(id: &str) -> Option<&'static str> {
     match id {
@@ -74,14 +67,7 @@ pub fn cdsq_answers(id: &str) -> Vec<CdsqAnswer> {
 }
 
 pub fn declared() -> Vec<CheckDecl> {
-    CHECKS
-        .iter()
-        .map(|&(id, code)| CheckDecl {
-            id: id.to_owned(),
-            code,
-            answers: cdsq_answers(id),
-        })
-        .collect()
+    cgs::noun::declared_checks(&CHECKS, cdsq_answers)
 }
 
 struct RCheck(&'static str, ReasonCode);
@@ -294,14 +280,6 @@ fn eval_tone_check(
     }
 }
 
-fn faults_or_pass(faults: Vec<Fault>) -> Finding {
-    if faults.is_empty() {
-        Finding::Pass
-    } else {
-        Finding::Faults(faults)
-    }
-}
-
 /// Tracks fenced Markdown code blocks (`>= 3` backticks), closing only on a matching or longer
 /// backtick fence so fences embedded inside code blocks do not end the block early.
 fn step_fence(trimmed: &str, active_fence: &mut Option<usize>) -> bool {
@@ -420,7 +398,7 @@ fn check_format(made: &Made, order_rough: bool) -> Finding {
             table_cols = None;
         }
     }
-    faults_or_pass(faults)
+    Finding::from_faults(faults)
 }
 
 fn check_marks(made: &Made, make: &Make<'_>) -> Finding {
@@ -575,7 +553,7 @@ fn check_marks(made: &Made, make: &Make<'_>) -> Finding {
             }
         }
     }
-    faults_or_pass(faults)
+    Finding::from_faults(faults)
 }
 
 /// Measures alt text directly from rendered Markdown image lines in `document.md`.
@@ -604,7 +582,7 @@ fn check_figures_alt(made: &Made) -> Finding {
             );
         }
     }
-    faults_or_pass(faults)
+    Finding::from_faults(faults)
 }
 
 /// Measures brand text directly from `document.md` bytes; returns `Unproven` when header and
@@ -1289,7 +1267,7 @@ fn check_outline_size(made: &Made, make: &Make<'_>, style: &ResolvedReportStyle)
     if style.outline.size.is_none() && style.outline.parts.iter().all(|p| p.part_size.is_none()) {
         return Finding::Pass;
     }
-    faults_or_pass(faults)
+    Finding::from_faults(faults)
 }
 
 #[cfg(test)]

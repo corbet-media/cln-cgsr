@@ -767,20 +767,6 @@ fn collect_inputs(inputs: &BTreeMap<String, Vec<InputBlob>>) -> BTreeMap<String,
     out
 }
 
-fn ensure_rights(brief_map: &mut Map<String, Value>, rights: &BriefRights) {
-    if !brief_map.contains_key("rights") {
-        brief_map.insert(
-            "rights".to_owned(),
-            json!({
-                "holder": rights.holder,
-                "license": rights.license,
-                "territories": rights.territories,
-                "audience": rights.audience,
-            }),
-        );
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn build_part_order(
     make: &Make<'_>,
@@ -796,7 +782,7 @@ fn build_part_order(
     optional: bool,
     rights: &BriefRights,
 ) -> PartOrder {
-    ensure_rights(&mut brief_map, rights);
+    rights.hand_down(&mut brief_map);
     let mut po = PartOrder::new(role, kind).with_brief(brief_map);
     for cat in ["brand", "look", "page", "graphic", "outline", "tone"] {
         if let Some(expr) = make.order.entries.get(cat) {

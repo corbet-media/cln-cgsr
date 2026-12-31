@@ -1,12 +1,11 @@
 //! The `cgsr` implementation of `cgs::kit::Generator`.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use cgs::descriptions::Uses;
 use cgs::kit::{Check, Generator, Made, MadeOutput, Make};
 use cgs::noun::{By, Declaration, Determinism, KindDecl, MarkDecl, MarkKind, Styles};
+use cgs::process::TempDir;
 use cgs::tools::ToolCatalog;
 use cgs::{CONTRACT, Refusal, Result};
 use cgs_design::LeftOut;
@@ -20,42 +19,6 @@ pub const USES_TOML: &str = include_str!("../uses.toml");
 pub const MISTAKES_MD: &str = include_str!("../skill/mistakes.md");
 pub const TOOLS_DEFAULT_TOML: &str = include_str!("../tools/default.toml");
 pub const TOOL_OWN_TOML: &str = include_str!("../tools/own/tool.toml");
-
-struct TempWorkDir(PathBuf);
-
-impl TempWorkDir {
-    fn new(label: &str) -> Result<Self> {
-        #[cfg(unix)]
-        use std::os::unix::fs::DirBuilderExt as _;
-
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let base = std::env::temp_dir();
-        loop {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = base.join(format!("cgsr-{label}-{}-{id}", std::process::id()));
-            let mut builder = std::fs::DirBuilder::new();
-            #[cfg(unix)]
-            builder.mode(0o700);
-            match builder.create(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => {
-                    return Err(Refusal::unavailable(format!("{}: {e}", path.display())));
-                }
-            }
-        }
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempWorkDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// Code-joining analytical report generator (`report.document`).
 pub struct Report;
@@ -138,7 +101,7 @@ impl Generator for Report {
         let rights = brief.rights.to_cgs_rights();
 
         let mut compiled = plan::compile(make, &style)?;
-        let work_dir = TempWorkDir::new("tool")?;
+        let work_dir = TempDir::new("tool")?;
         let built = tc.build(&compiled.build_plan, work_dir.path())?;
         let res: ToolBuildResult = built.parse_result()?;
         let document_bytes = built.read_file(&res.document_path)?;
