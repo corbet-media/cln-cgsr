@@ -1123,3 +1123,19 @@ fn signpost_transition_prefix_counts_toward_part_size() {
     assert_eq!(out.state, OrderState::Made);
     assert!(md.contains("## 2. Summary"), "{md}");
 }
+
+#[test]
+fn a_german_report_writes_its_table_numbers_the_german_way() {
+    let world = World::new("german-numbers");
+    let door = load_bundle_door(&world.root, &door_with_entries(full_entries()));
+    let mut brief = sample_brief();
+    brief["chapters"][0]["tables"] = json!([{
+        "id": "werte",
+        "headers": ["Standort", "Pakete", "Laufzeit (ms)"],
+        "rows": [["Basel", "1234567", "0.6"]]
+    }]);
+    let mut order = make_order(brief);
+    order.language = Some("de".to_owned());
+    let (_, md) = run_with_door(&order, &door);
+    assert!(md.contains("| Basel | 1.234.567 | 0,6 |"), "{md}");
+}

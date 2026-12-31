@@ -4,6 +4,8 @@ Analytical reports (`report.document`) planned from `cds` descriptions (`brand`,
 
 ## What `cgsr` makes — and where the border is
 
+The figures of a report are read, checked and shown by a crate of its own, [`crates/figures`](crates/figures/README.md).
+
 - **Makes**: `report.document` (`Determinism::Repeatable`, `rough: true`) — `document` (`text/markdown`, written as `document.md`), plus `chapter` (`MarkKind::Place`), `figure` (`MarkKind::Place`), and `table` (`MarkKind::Place`) marks. Supports YAML frontmatter metadata, executive summary, table of contents navigation, chapters with inline or contracted prose, figures (`cgs://<work>/v<ver>/<role>` or `cgs://blob/<digest>`), inline or contracted `table.sheet` tables, tone-highlighted callouts, notes (`footnote`, `sidenote`, `endnote`, `none`), code blocks, appendix references, and header/footer brand strips.
 - **Does NOT make**:
   - Web-native editorial blog posts (`cgsb`).

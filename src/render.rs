@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
+use cgs::descriptions::FieldAdjustment;
 use cgs::noun::{Mark, MarkKind, MarkPosition};
+use cgs_design::number::{Form, Habit, Numbers};
 
 use crate::plan::{PlannedFigure, RenderOptions, ReportPlan, ToolBuildPlan, format_heading};
 use crate::style::ResolvedReportStyle;
@@ -27,10 +29,19 @@ pub fn render_markdown(plan: &ReportPlan, style: &ResolvedReportStyle) -> (Strin
     render_build_plan(&build_plan)
 }
 
+/// The writer of the numbers in a report's tables, by the language of the report, and what to
+/// tell where that language cannot be written as the design asks.
+pub fn numbers(number_format: &str, language: Option<&str>) -> (Numbers, Option<FieldAdjustment>) {
+    // A design says one of the four forms; anything else in a tool's plan is grouped.
+    let form = Form::named(number_format).unwrap_or(Form::Grouped);
+    Numbers::new(form, Habit::USUAL, language)
+}
+
 /// Deterministic renderer invoked by tool binaries over [`ToolBuildPlan`].
 pub fn render_build_plan(build_plan: &ToolBuildPlan) -> (String, Vec<Mark>, u32) {
     let plan = &build_plan.report;
     let opts = &build_plan.options;
+    let numbers = numbers(&opts.number_format, plan.language.as_deref()).0;
     let mut lines: Vec<String> = Vec::new();
     let heading_case = opts.heading_case.as_ref();
     let para_blanks = if opts.paragraph_gap_lines >= 2.0 {
@@ -253,12 +264,10 @@ pub fn render_build_plan(build_plan: &ToolBuildPlan) -> (String, Vec<Mark>, u32)
                             .and_then(|mask| mask.get(ci))
                             .copied()
                             .unwrap_or(false);
-                        let rendered = if should_format {
-                            format_table_cell(c, &opts.number_format)
-                        } else {
-                            c.clone()
-                        };
-                        md_table_cell(&rendered)
+                        // A metric is written by the report's language; years, identifiers
+                        // and text stay as they are.
+                        let written = should_format.then(|| numbers.write(c.trim())).flatten();
+                        md_table_cell(written.as_deref().unwrap_or(c))
                     })
                     .collect();
                 lines.push(format!("| {} |", cells.join(" | ")));
@@ -453,82 +462,4 @@ fn yaml_quote(s: &str) -> String {
         .replace('\r', "\\r")
         .replace('\t', "\\t");
     format!("\"{escaped}\"")
-}
-
-/// Formats a pure numeric table cell according to `cdsg.number-format`.
-pub fn format_table_cell(raw: &str, mode: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains(' ') {
-        return raw.to_owned();
-    }
-    let Ok(val) = trimmed.parse::<f64>() else {
-        return raw.to_owned();
-    };
-    if !val.is_finite() {
-        return raw.to_owned();
-    }
-    match mode {
-        "plain" => {
-            if trimmed.contains('.') {
-                trimmed.to_owned()
-            } else if let Ok(iv) = trimmed.parse::<i64>() {
-                iv.to_string()
-            } else {
-                trimmed.to_owned()
-            }
-        }
-        "compact-si" => {
-            let abs = val.abs();
-            if abs >= 1_000_000_000.0 {
-                trim_unit(val / 1_000_000_000.0, "B")
-            } else if abs >= 1_000_000.0 {
-                trim_unit(val / 1_000_000.0, "M")
-            } else if abs >= 1_000.0 {
-                trim_unit(val / 1_000.0, "k")
-            } else {
-                trimmed.to_owned()
-            }
-        }
-        "scientific" => {
-            if val == 0.0 {
-                "0e0".to_owned()
-            } else {
-                format!("{val:.2e}")
-            }
-        }
-        _ => group_thousands(trimmed),
-    }
-}
-
-fn trim_unit(scaled: f64, suffix: &str) -> String {
-    let s = format!("{scaled:.1}");
-    let s = s.strip_suffix(".0").unwrap_or(&s);
-    format!("{s}{suffix}")
-}
-
-fn group_thousands(s: &str) -> String {
-    let (sign, rest) = if let Some(r) = s.strip_prefix('-') {
-        ("-", r)
-    } else {
-        ("", s)
-    };
-    let (int_part, frac_part) = match rest.split_once('.') {
-        Some((a, b)) => (a, Some(b)),
-        None => (rest, None),
-    };
-    if int_part.len() < 4 || !int_part.bytes().all(|b| b.is_ascii_digit()) {
-        return s.to_owned();
-    }
-    let mut grouped = String::with_capacity(int_part.len() + int_part.len() / 3);
-    for (idx, ch) in int_part.chars().rev().enumerate() {
-        if idx > 0 && idx % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    let int_out: String = grouped.chars().rev().collect();
-    match frac_part {
-        Some(f) => format!("{sign}{int_out}.{f}"),
-        None => format!("{sign}{int_out}"),
-    }
 }

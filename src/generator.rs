@@ -14,6 +14,7 @@ use serde_json::{Map, json};
 use crate::brief::{self, KIND_REPORT};
 use crate::checks;
 use crate::plan::{self, ToolBuildResult};
+use crate::render;
 
 pub const USES_TOML: &str = include_str!("../uses.toml");
 pub const MISTAKES_MD: &str = include_str!("../skill/mistakes.md");
@@ -137,6 +138,11 @@ impl Generator for Report {
             settings.insert("personWords".to_owned(), json!(style.person_words));
         }
 
+        // `cgsr` outputs plain Markdown and shows no colours.
+        let mut adjustments = style.colours.adjustments(&[]);
+        let language = compiled.build_plan.report.language.as_deref();
+        adjustments.extend(render::numbers(&style.graphic.number_format, language).1);
+
         let mut made = Made {
             outputs: vec![MadeOutput {
                 role: "document".to_owned(),
@@ -160,9 +166,8 @@ impl Generator for Report {
             by: By::CODE,
             used_fields: style.used_fields,
             not_followed: style.not_followed,
-            // Root records open/unrun `cdsq` checks in `openChecks`/`unprovenChecks`;
-            // `cgsr` outputs plain Markdown and shows no colours.
-            adjustments: style.colours.adjustments(&[]),
+            // Root records open/unrun `cdsq` checks in `openChecks`/`unprovenChecks`.
+            adjustments,
             check_results: Vec::new(),
             marks: res.marks,
         };

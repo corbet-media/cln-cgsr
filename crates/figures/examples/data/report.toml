@@ -1,0 +1,6 @@
+# The part of a report's blueprint the figures crate reads. Other keys are passed over.
+dimensions = { shop = "open", month = "open", owner = "locked" }
+figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["shop", "month"], why_relative = 5 }
+figure.returns = { label = "Returns", unit = "%", digits = 1, by = ["shop", "month"], why_by = 2 }
+figure.takings-total = { label = "All your shops", unit = "EUR", digits = 0, by = ["owner", "month"] }
+sum = { takings-total = "takings" }

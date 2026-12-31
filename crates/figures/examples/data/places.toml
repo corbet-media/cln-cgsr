@@ -1,0 +1,6 @@
+# The places the report is made for: which owner has which shop, in which month.
+place = [
+  { owner = "quince", shop = "alder", month = "2031-05" },
+  { owner = "quince", shop = "birch", month = "2031-05" },
+  { owner = "medlar", shop = "birch", month = "2031-05" },
+]

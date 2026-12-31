@@ -1,0 +1,7 @@
+name,shop,month,owner,value,unit,source
+takings,alder,2031-05,,4312.7,EUR,till export of 2 June
+takings,birch,2031-05,,3988.0,EUR,till export of 2 June
+returns,alder,2031-05,,7.42,%,counter log May
+returns,birch,2031-05,,1.08,%,counter log May
+takings-total,,2031-05,quince,8300.7,EUR,bookkeeping May
+takings-total,,2031-05,medlar,3988.0,EUR,bookkeeping May
