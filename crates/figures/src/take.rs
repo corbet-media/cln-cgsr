@@ -16,6 +16,8 @@ use crate::{Fault, ListFault, Lists, Place, Rules};
 const IGNORE: &str = "ignore";
 /// The key of `[columns]` that shows how the export writes numbers.
 const NUMBERS: &str = "numbers";
+/// The key of `[columns]` that says which word the row of totals has.
+const TOTAL_ROW: &str = "total_row";
 /// Ways to write 1234.5, to offer for a number that is not plain. The one with the fewest marks
 /// that reads a number stands first.
 const WRITTEN: [&str; 5] = ["1'234.5", "1,234.5", "1234,5", "1.234,5", "1 234,5"];
@@ -29,6 +31,8 @@ pub struct Columns {
     ignore: BTreeSet<String>,
     /// How the export writes numbers, with the example that says so; `None` for plain decimals.
     numbers: Option<(Numbers, String)>,
+    /// The word that stands in an entry's column of the row of totals.
+    total_row: Option<String>,
 }
 
 /// How a number is written, told from one example of it and never guessed from the numbers
@@ -176,10 +180,12 @@ impl Columns {
     /// takings = "Takings (EUR)"
     /// ignore = ["Month"]
     /// numbers = "1'234.5"
+    /// total_row = "Total"
     /// ```
     ///
     /// `numbers` is one thousand two hundred and thirty-four as the export writes it, with or
-    /// without decimals; without it the numbers are plain decimals.
+    /// without decimals; without it the numbers are plain decimals. `total_row` is the word that
+    /// stands in the entry's column of a row of totals for all together.
     ///
     /// A table without one names nothing, and [`take`] then says each line to write.
     ///
@@ -206,13 +212,28 @@ impl Columns {
             return Err(faults);
         };
         let mut headers = BTreeSet::new();
-        let taken = rules.dimensions.contains_key(NUMBERS) || rules.figure.contains_key(NUMBERS);
-        if taken {
-            let message =
-                "says how the export writes numbers: give the figure of that name another";
-            fault(NUMBERS, message.to_owned());
+        for (key, says) in [
+            (NUMBERS, "how the export writes numbers"),
+            (TOTAL_ROW, "which row holds the totals"),
+        ] {
+            if rules.dimensions.contains_key(key) || rules.figure.contains_key(key) {
+                fault(
+                    key,
+                    format!("says here {says}: give the figure of that name another"),
+                );
+            }
         }
         for (key, value) in written {
+            if key == TOTAL_ROW {
+                match value.as_str().map(str::trim) {
+                    Some(word) if !word.is_empty() => columns.total_row = Some(word.to_owned()),
+                    _ => fault(
+                        key,
+                        "write the word that stands in that row: total_row = \"Total\"".to_owned(),
+                    ),
+                }
+                continue;
+            }
             if key == NUMBERS {
                 let example = value.as_str().unwrap_or_default();
                 match Numbers::of(example) {
@@ -311,6 +332,12 @@ fn export(columns: &Columns, bytes: &[u8]) -> Result<Export, Fault> {
         Some(record) => record.map_err(broken)?.iter().map(str::to_owned).collect(),
         None => return Err(Fault::new("the export is empty")),
     };
+    // A title above the header: said once, before every row is found not to fit under it.
+    if !columns.named.is_empty() && !columns.named.values().any(|name| header.contains(name)) {
+        return Err(Fault::new(
+            "line 1 has none of the headers named under [columns]: the header has to be the first line, take out what stands above it",
+        ));
+    }
     let mut rows = Vec::new();
     for record in records {
         let record = record.map_err(broken)?;
@@ -451,7 +478,121 @@ impl Taken {
     }
 }
 
-/// Every cell under a figure's column becomes a line; an empty one none.
+/// The row of totals, by the word `total_row` gives in an entry's column. It is for all
+/// together: one row, with nothing else in its entry columns.
+fn total_row(
+    rules: &Rules,
+    columns: &Columns,
+    export: &Export,
+    at: &BTreeMap<&str, usize>,
+    faults: &mut Vec<Fault>,
+) -> Option<u64> {
+    let word = columns.total_row.as_deref()?;
+    let entries: Vec<usize> = at
+        .iter()
+        .filter(|(key, _)| rules.dimensions.contains_key(**key))
+        .map(|(_, i)| *i)
+        .collect();
+    let mut found = None;
+    for (line, row) in &export.rows {
+        if !entries.iter().any(|&i| &row[i] == word) {
+            continue;
+        }
+        if let Some(other) = entries
+            .iter()
+            .map(|&i| &row[i])
+            .find(|cell| !cell.is_empty() && *cell != word)
+        {
+            faults.push(Fault::at(
+                *line,
+                format!(
+                    "\"{word}\" and \"{other}\" in one row: only the row for all together is a row of totals, take subtotals out of the export"
+                ),
+            ));
+            continue;
+        }
+        if let Some(first) = found {
+            faults.push(Fault::between(
+                first,
+                *line,
+                format!("two rows say \"{word}\": only one, for all together"),
+            ));
+        }
+        found.get_or_insert(*line);
+    }
+    found
+}
+
+/// The totals of a figure for everything together: those `[sum]` makes of it, directly or by
+/// way of other totals, that are counted by nothing but what is the same for every line.
+fn totals_of_all<'a>(rules: &'a Rules, figure: &str, fixed: &Place) -> Vec<&'a str> {
+    let mut over: BTreeSet<&str> = BTreeSet::new();
+    loop {
+        let known = over.len();
+        for (total, part) in &rules.sum {
+            if part == figure || over.contains(part.as_str()) {
+                over.insert(total);
+            }
+        }
+        if over.len() == known {
+            break;
+        }
+    }
+    over.retain(|total| {
+        let by = &rules.figure[*total].by;
+        by.iter().all(|dimension| fixed.0.contains_key(dimension))
+    });
+    over.into_iter().collect()
+}
+
+/// A cell under a figure's column as a plain decimal; `None` with the fault in `faults`.
+fn number(
+    columns: &Columns,
+    (figure, line, cell): (&str, u64, &str),
+    faults: &mut Vec<Fault>,
+) -> Option<String> {
+    let numbers = columns.numbers.as_ref();
+    let plain = numbers.map_or_else(Numbers::default, |(numbers, _)| *numbers);
+    let header = &columns.named[figure];
+    let read = plain.plain(cell);
+    let Some(value) = read.filter(|_| numbers.is_some() || !two_ways(cell)) else {
+        let message = format!("\"{header}\": {}", no_number(cell, numbers));
+        faults.push(Fault::at(line, message));
+        return None;
+    };
+    // What is left to refuse is a number too long to hold.
+    if let Err(message) = decimal(&value) {
+        faults.push(Fault::at(line, format!("\"{header}\": {message}")));
+        return None;
+    }
+    Some(value)
+}
+
+/// Says that a name is in no list, with the line to write. The last row of an export is often
+/// its totals, which whoever is offered only a new entry would add to the list.
+fn unknown_entry(columns: &Columns, dimension: &str, cell: &str, last: bool) -> String {
+    let header = &columns.named[dimension];
+    if cell.is_empty() {
+        return format!("\"{header}\" is empty: say which {dimension} the row is of");
+    }
+    let total = if last {
+        format!(
+            "if this is the row of totals, say so under [columns]: total_row = {}; ",
+            toml::Value::from(cell)
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "\"{cell}\" is in no list: {total}if it is a new {dimension}, add {{ id = \"{}\", name = {} }} to the list `{dimension}`",
+        id_of(cell),
+        toml::Value::from(cell)
+    )
+}
+
+/// Every cell under a figure's column becomes a line; an empty one none. In the row of totals a
+/// cell is the total for everything together of its figure, where `[sum]` has one; it is held
+/// against the parts as any total that is handed in.
 fn cells(
     rules: &Rules,
     columns: &Columns,
@@ -466,6 +607,9 @@ fn cells(
         lines: BTreeMap::new(),
         row: BTreeMap::new(),
     };
+    let totals_at = total_row(rules, columns, export, at, faults);
+    let last = export.rows.last().map(|(line, _)| *line);
+    let mut together = Vec::new();
     let mut unknown = BTreeSet::new();
     let mut figures: Vec<(&str, usize)> = at
         .iter()
@@ -497,6 +641,17 @@ fn cells(
             if value.is_empty() {
                 continue;
             }
+            if totals_at == Some(*line) {
+                let mut totals = totals_of_all(rules, figure, fixed);
+                // One with a column of its own comes from there.
+                totals.retain(|total| !columns.named.contains_key(*total));
+                if !totals.is_empty()
+                    && let Some(value) = number(columns, (figure, *line, value), faults)
+                {
+                    together.extend(totals.into_iter().map(|total| (total, value.clone())));
+                }
+                continue;
+            }
             let mut place = Place::default();
             for dimension in by {
                 if let Some(set) = fixed.0.get(dimension) {
@@ -504,6 +659,10 @@ fn cells(
                     continue;
                 }
                 let cell = &row[at[dimension.as_str()]];
+                // A second row of totals is said already.
+                if columns.total_row.as_deref() == Some(cell) {
+                    continue 'row;
+                }
                 let entries = lists.entries(dimension);
                 let entry = entries
                     .iter()
@@ -515,36 +674,15 @@ fn cells(
                 }
                 // Said once for a name, however many figures its row has.
                 if unknown.insert((dimension.clone(), cell.to_owned())) {
-                    let header = &columns.named[dimension];
-                    faults.push(Fault::at(
-                        *line,
-                        if cell.is_empty() {
-                            format!("\"{header}\" is empty: say which {dimension} the row is of")
-                        } else {
-                            format!(
-                                "\"{cell}\" is in no list: if it is a new {dimension}, add {{ id = \"{}\", name = {} }} to the list `{dimension}`",
-                                id_of(cell),
-                                toml::Value::from(cell)
-                            )
-                        },
-                    ));
+                    let last = last == Some(*line);
+                    let message = unknown_entry(columns, dimension, cell, last);
+                    faults.push(Fault::at(*line, message));
                 }
                 continue 'row;
             }
-            let numbers = columns.numbers.as_ref();
-            let plain = numbers.map_or_else(Numbers::default, |(numbers, _)| *numbers);
-            let header = &columns.named[figure];
-            let read = plain.plain(value);
-            let Some(value) = read.filter(|_| numbers.is_some() || !two_ways(value)) else {
-                let message = format!("\"{header}\": {}", no_number(value, numbers));
-                faults.push(Fault::at(*line, message));
+            let Some(value) = number(columns, (figure, *line, value), faults) else {
                 continue;
             };
-            // What is left to refuse is a number too long to hold.
-            if let Err(message) = decimal(&value) {
-                faults.push(Fault::at(*line, format!("\"{header}\": {message}")));
-                continue;
-            }
             let key = (figure.to_owned(), place);
             if let Some(&first) = taken.row.get(&key) {
                 let message = format!("{figure} at {} comes twice: one row for each", key.1);
@@ -554,6 +692,16 @@ fn cells(
             taken.row.insert(key.clone(), *line);
             taken.add(key, value, name.to_owned());
         }
+    }
+    for (total, value) in together {
+        let place = Place(
+            rules.figure[total]
+                .by
+                .iter()
+                .filter_map(|d| fixed.0.get(d).map(|set| (d.clone(), set.clone())))
+                .collect(),
+        );
+        taken.add((total.to_owned(), place), value, name.to_owned());
     }
     taken
 }

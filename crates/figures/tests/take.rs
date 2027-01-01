@@ -129,15 +129,117 @@ fn a_named_column_that_the_export_does_not_have_is_a_fault() {
     );
 }
 
+/// [`RULES`] with the word of the export's row of totals.
+fn with_total_row() -> String {
+    RULES.replace(
+        "ignore = [\"Month\"]",
+        "ignore = [\"Month\"]\ntotal_row = \"Total\"",
+    )
+}
+
+#[test]
+fn the_row_of_totals_is_the_total_for_everything_and_is_held_against_the_parts() {
+    let export = format!("{EXPORT}Total;;24765;1097;71909\n");
+    let file = taken(&with_total_row(), &export).unwrap();
+    // The meals and what was thrown away have a total of everything; the cost has none.
+    assert!(
+        file.ends_with(
+            "meals-all,,24765,meals,kitchens.csv\nthrown-all,,1097,meals,kitchens.csv\n"
+        ),
+        "{file}"
+    );
+    assert!(!file.contains("71909"), "{file}");
+    // A total that does not agree is open, as any total that is handed in.
+    let wrong = taken(&with_total_row(), &export.replace("24765", "24000")).unwrap();
+    assert!(
+        wrong.contains("meals-all,,24000,meals,kitchens.csv\n"),
+        "{wrong}"
+    );
+    let (rules, _, lists) = report(RULES);
+    let read = read_open(&rules, lists.places(), wrong.as_bytes()).unwrap();
+    let open: Vec<&str> = read.open().iter().map(|open| open.name.as_str()).collect();
+    assert!(open.contains(&"meals-all"), "{open:?}");
+    // An empty cell of that row hands in nothing, and the total is added up.
+    let empty = taken(&with_total_row(), &export.replace(";24765;", ";;")).unwrap();
+    assert!(
+        empty.contains("meals-all,,24765,meals,added up from kitchens.csv\n"),
+        "{empty}"
+    );
+}
+
+#[test]
+fn there_is_one_row_of_totals_for_all_together_and_no_subtotals() {
+    let twice = format!("{EXPORT}Total;;1;;\nTotal;;2;;\n");
+    assert_eq!(
+        faults(&with_total_row(), &twice),
+        ["lines 6 and 7: two rows say \"Total\": only one, for all together"]
+    );
+    let text = with_total_row()
+        .replace(
+            "kitchen = \"open\" }",
+            "kitchen = \"open\", town = \"open\" }",
+        )
+        .replace("by = [\"kitchen\"]", "by = [\"town\", \"kitchen\"]")
+        .replace(
+            "kitchen = \"Kitchen\"",
+            "kitchen = \"Kitchen\"\ntown = \"Town\"",
+        )
+        .replace(
+            "[lists]",
+            "[lists]\ntown = [{ id = \"north\", name = \"North\" }]",
+        );
+    let export = "Town;Kitchen;Month;Meals served;Meals thrown away;Cost of food (CHF)
+North;Hillside;Nov;1;1;1
+North;Total;Nov;1;1;1
+Total;;Nov;1;1;1
+";
+    assert_eq!(
+        faults(&text, export),
+        [
+            "line 3: \"Total\" and \"North\" in one row: only the row for all together is a row of totals, take subtotals out of the export"
+        ]
+    );
+}
+
+#[test]
+fn an_unknown_name_in_the_last_row_may_be_the_row_of_totals() {
+    let export = format!("{EXPORT}Total;;24765;;\n");
+    assert_eq!(
+        faults(RULES, &export),
+        [
+            "line 6: \"Total\" is in no list: if this is the row of totals, say so under [columns]: total_row = \"Total\"; if it is a new kitchen, add { id = \"total\", name = \"Total\" } to the list `kitchen`"
+        ]
+    );
+}
+
+#[test]
+fn a_title_above_the_header_is_said_in_one_sentence() {
+    for title in ["Kitchens, November 2026\n", "Kitchens\n\n", ";;;;\n"] {
+        assert_eq!(
+            faults(RULES, &format!("{title}{EXPORT}")),
+            [
+                "line 1 has none of the headers named under [columns]: the header has to be the first line, take out what stands above it"
+            ],
+            "{title:?}"
+        );
+    }
+    // Without [columns] every column is still said, with the line to write.
+    let none = RULES.split("[columns]").next().unwrap().to_owned()
+        + &RULES[RULES.find("[lists]").unwrap()..];
+    let titled = format!("Kitchens\n{EXPORT}");
+    assert!(!faults(&none, &titled)[0].contains("line 1 has none"));
+}
+
 #[test]
 fn an_entry_is_found_by_its_id_or_name_and_a_new_one_is_said_with_its_line() {
     let by_id = EXPORT.replace("Old Town", "old-town");
     assert_eq!(taken(RULES, &by_id).unwrap(), taken(RULES, EXPORT).unwrap());
-    let more = format!("{EXPORT}Bel Év Nord;Nov 2026;1204;96;3973\n");
+    // A new kitchen in the first row; that of the last row may be a total, see below.
+    let more = EXPORT.replacen('\n', "\nBel Év Nord;Nov 2026;1204;96;3973\n", 1);
     assert_eq!(
         faults(RULES, &more),
         [
-            "line 6: \"Bel Év Nord\" is in no list: if it is a new kitchen, add { id = \"bel-ev-nord\", name = \"Bel Év Nord\" } to the list `kitchen`"
+            "line 2: \"Bel Év Nord\" is in no list: if it is a new kitchen, add { id = \"bel-ev-nord\", name = \"Bel Év Nord\" } to the list `kitchen`"
         ]
     );
 }

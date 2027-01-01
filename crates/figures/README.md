@@ -64,7 +64,7 @@ returns = "Returned (%)"
 ignore = ["Month"]
 ```
 
-- `;`, `,` or tab between the cells is told from the header.
+- The header is the first line; `;`, `,` or tab between the cells is told from it.
 - Numbers are plain decimals, unless `[columns]` shows once how the export writes one thousand two
   hundred and thirty-four, with or without decimals: `numbers = "1'234.56"`, `"1.234,56"`,
   `"1 234,5"`, `"1234,56"`, `"1'234"`. Nothing is guessed from the numbers themselves. Thousands
@@ -75,6 +75,9 @@ ignore = ["Month"]
   write.
 - An entry is found by its `id` or its `name`; one that is in no list is a fault with the line for
   the list.
+- A last row of totals is named by the word in its entry column: `total_row = "Total"`. A cell of
+  it is the total of its figure for everything together, where `sum` has one, and is held against
+  the parts; elsewhere it is passed over. One such row, no subtotals.
 - Each cell becomes a line, its unit from the rules, the export's name its source. An empty cell
   becomes none, so that figure stays open.
 - A total of `sum` that the export has no column for is added up where every part is there.
