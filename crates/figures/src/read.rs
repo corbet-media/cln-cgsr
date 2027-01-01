@@ -31,9 +31,82 @@ pub struct Figure {
 
 /// A checked file: every figure the rules need is there once, and the sums agree.
 #[derive(Debug)]
+// `figures` is what they are.
+#[allow(clippy::struct_field_names)]
 pub struct Figures {
     rules: Rules,
+    places: Vec<Place>,
     figures: Vec<Figure>,
+    open: Vec<Open>,
+    left_out: Vec<LeftOut>,
+}
+
+/// A figure that is not settled, at one of the points where it is needed: no line gives it, it is
+/// a total that does not agree with its parts, or a total with a part that is not settled. Nothing
+/// else about a file is open; anything else that is wrong refuses it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Open {
+    /// The figure's name.
+    pub name: String,
+    /// The point: each dimension the figure is counted by, with its value.
+    pub place: Place,
+    /// What is not settled about it.
+    pub why: Unsettled,
+    /// What is wrong and what to do, with the total's line where there is one.
+    pub fault: Fault,
+}
+
+/// What keeps a figure from being settled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unsettled {
+    /// No line gives it.
+    Missing,
+    /// It is a total that is not the sum of its parts.
+    Disagrees,
+    /// It is a total with a part that is open: it could not be held against anything, so it is
+    /// as open as the part, and so is every total above it.
+    Part,
+}
+
+/// A line of an earlier period's file that today's rules or places know nothing of, such as a
+/// shop that has closed since. It is among no figures, so nothing shows or compares it. It is
+/// listed, so that whoever reads the file can be told: a misspelt name looks the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The file line.
+    pub line: u64,
+    /// The figure's name as the line gives it.
+    pub name: String,
+    /// What today knows nothing of.
+    pub unknown: Unknown,
+    /// Whether it still counts in the totals of its file, as it did then.
+    pub counted: bool,
+}
+
+/// What today's rules or places do not know about a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unknown {
+    /// The rules have no figure of this name.
+    Figure,
+    /// No place has this value along this dimension.
+    Value {
+        /// The dimension, such as `shop`.
+        dimension: String,
+        /// What the line names there.
+        value: String,
+    },
+    /// Each value is known, and no place has them together: a shop that has changed its owner.
+    Together(Place),
+}
+
+/// Why a file was not read by [`read_open`]: what is wrong with it, and what would have been
+/// open in it besides, so that both can be said at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// Every fault of the file.
+    pub faults: Vec<Fault>,
+    /// What is not settled, as far as a faulty file lets it be told.
+    pub open: Vec<Open>,
 }
 
 /// The lines of one figure, found by place.
@@ -73,37 +146,190 @@ struct Line {
 /// # Errors
 ///
 /// Every fault of the file at once; wrong rules or a wrong header alone, because nothing below
-/// them can be judged.
+/// them can be judged. A figure that is missing and a total that does not agree are faults here:
+/// whoever shows them as open reads with [`read_open`].
 pub fn read(rules: &Rules, places: &[Place], file: &[u8]) -> Result<Figures, Vec<Fault>> {
+    let (mut faults, open) = match read_open(rules, places, file) {
+        Ok(figures) if figures.open.is_empty() => return Ok(figures),
+        Ok(figures) => (Vec::new(), figures.open),
+        Err(refused) => (refused.faults, refused.open),
+    };
+    for open in open {
+        // One line can hold at several points; it is said once. A total over an open part is
+        // not a fault of its own: the part is.
+        if open.why != Unsettled::Part && !faults.contains(&open.fault) {
+            faults.push(open.fault);
+        }
+    }
+    Err(faults)
+}
+
+/// Like [`read`], for a draft: a figure that no line gives and a total that is not the sum of
+/// its parts do not refuse the file. They are listed in [`Figures::open`], with every total above
+/// them, and such a total is not among [`Figures::all`], so that it is shown and compared
+/// nowhere.
+///
+/// # Errors
+///
+/// Every other fault of the file.
+pub fn read_open(rules: &Rules, places: &[Place], file: &[u8]) -> Result<Figures, Refused> {
+    judged(rules, places, None, file)
+}
+
+/// Like [`read_open`], for the file of an earlier period held against today's rules and places.
+/// It is as it was then and nobody corrects it by hand:
+///
+/// - What it never speaks of was not there yet, and nothing is open about it. A place naming a
+///   value that no line names, such as a shop that has opened since, is not one of its places; a
+///   figure that no line gives, such as one the report did not have yet, is not missing.
+/// - What today knows nothing of, such as a shop that has closed since or a figure the report no
+///   longer has, is among no figures and listed in [`Figures::left_out`]. A line of a closed shop
+///   still counts in the totals of the file. Where it does not say whose total it counted in, such
+///   as a closed shop where totals are by owner, those totals are taken as the file says them.
+///
+/// `along` is the dimension of the periods, whose cells may be left empty. A line of another
+/// period stays a fault.
+///
+/// # Errors
+///
+/// As [`read_open`].
+pub fn read_earlier(
+    rules: &Rules,
+    places: &[Place],
+    along: &str,
+    file: &[u8],
+) -> Result<Figures, Refused> {
+    judged(rules, places, Some(along), file)
+}
+
+/// The places of `places` that the lines speak of. A dimension that no line names at all says
+/// nothing about any of its values.
+// Each value for itself, though a shop that changed its owner is then reported as missing: asking
+// for the two on one line would show a dash for a forgotten line, without a word.
+fn spoken(places: &[Place], along: &str, lines: &[Line]) -> Vec<Place> {
+    let mut named: BTreeMap<&String, BTreeSet<&String>> = BTreeMap::new();
+    for (dimension, value) in lines.iter().flat_map(|line| &line.place.0) {
+        named.entry(dimension).or_default().insert(value);
+    }
+    places
+        .iter()
+        .filter(|place| {
+            place.0.iter().all(|(dimension, value)| {
+                dimension == along
+                    || named
+                        .get(dimension)
+                        .is_none_or(|values| values.contains(value))
+            })
+        })
+        .cloned()
+        .collect()
+}
+
+/// What is unknown about a line's place that no place of today has; `None` when that is its
+/// period, which makes it a line of another file.
+fn unknown(places: &[Place], along: &str, place: &Place) -> Option<Unknown> {
+    if let Some(period) = place.0.get(along)
+        && !places.iter().any(|p| p.0.get(along) == Some(period))
+    {
+        return None;
+    }
+    let value = place.0.iter().find(|(dimension, value)| {
+        *dimension != along && !places.iter().any(|p| p.0.get(*dimension) == Some(*value))
+    });
+    Some(match value {
+        Some((dimension, value)) => Unknown::Value {
+            dimension: dimension.clone(),
+            value: value.clone(),
+        },
+        None => Unknown::Together(place.clone()),
+    })
+}
+
+/// The file checked; `earlier` is the dimension of the periods when it is read as an earlier
+/// period's.
+fn judged(
+    rules: &Rules,
+    places: &[Place],
+    earlier: Option<&str>,
+    file: &[u8],
+) -> Result<Figures, Refused> {
+    let refused = |faults| Refused {
+        faults,
+        open: Vec::new(),
+    };
     let mut faults = rules.faults();
     faults.extend(place_faults(rules, places));
     if !faults.is_empty() {
-        return Err(faults);
+        return Err(refused(faults));
     }
-    let (mut lines, all_read) = lines(rules, file, &mut faults)?;
+    let (mut lines, all_read) = lines(rules, file, &mut faults).map_err(refused)?;
+    let is_part = |name: &str| rules.sum.values().any(|part| part == name);
+    let mut left_out = Vec::new();
+    if earlier.is_some() {
+        // A figure the report no longer has. A name no figure could have is still a fault.
+        lines.retain(|line| {
+            let gone = is_field_name(&line.name) && !rules.figure.contains_key(&line.name);
+            if gone {
+                left_out.push(LeftOut {
+                    line: line.number,
+                    name: line.name.clone(),
+                    unknown: Unknown::Figure,
+                    counted: false,
+                });
+            }
+            !gone
+        });
+    }
     let mut existing = BTreeMap::new();
-    for line in &mut lines {
+    // The lines of an earlier file at places today knows nothing of, by their index.
+    let mut gone = BTreeSet::new();
+    for (i, line) in lines.iter_mut().enumerate() {
         check_line(rules, line, &mut faults);
-        if !exists(places, &line.place, &mut existing) {
-            faults.push(Fault::at(
+        if exists(places, &line.place, &mut existing) {
+            continue;
+        }
+        match earlier.and_then(|along| unknown(places, along, &line.place)) {
+            Some(unknown) => {
+                gone.insert(i);
+                left_out.push(LeftOut {
+                    line: line.number,
+                    name: line.name.clone(),
+                    unknown,
+                    counted: is_part(&line.name),
+                });
+            }
+            None => faults.push(Fault::at(
                 line.number,
                 format!("no place {} exists: check these cells", line.place),
-            ));
+            )),
         }
     }
+    left_out.sort_by_key(|left| left.line);
     let counted = lay_out(rules, &lines, &mut faults);
+    // A line is judged against every place, what has to be there only against these.
+    let there = earlier.map_or_else(|| places.to_vec(), |along| spoken(places, along, &lines));
     faults.sort_by_key(|fault| fault.lines.first().copied().unwrap_or(u64::MAX));
+    let mut open = Vec::new();
     // With a line that could not be read at all, "missing" might only mean that line.
     if all_read {
-        check_needed(rules, places, &lines, &counted, &mut faults);
+        check_needed(
+            rules,
+            (&there, earlier.is_some()),
+            &lines,
+            &counted,
+            &mut faults,
+            &mut open,
+        );
     }
-    check_sums(rules, places, &lines, &counted, &mut faults);
+    let disputed = check_sums(rules, &there, &lines, (&counted, &gone, earlier), &mut open);
     if !faults.is_empty() {
-        return Err(faults);
+        return Err(Refused { faults, open });
     }
     let figures = lines
         .drain(..)
-        .filter_map(|line| {
+        .enumerate()
+        .filter(|(i, _)| !disputed.contains(i) && !gone.contains(i))
+        .filter_map(|(_, line)| {
             Some(Figure {
                 value: line.value?,
                 name: line.name,
@@ -116,7 +342,10 @@ pub fn read(rules: &Rules, places: &[Place], file: &[u8]) -> Result<Figures, Vec
         .collect();
     Ok(Figures {
         rules: rules.clone(),
+        places: there,
         figures,
+        open,
+        left_out,
     })
 }
 
@@ -394,19 +623,27 @@ fn lay_out(rules: &Rules, lines: &[Line], faults: &mut Vec<Fault>) -> BTreeMap<S
 /// Each figure once at every point where it is needed.
 fn check_needed(
     rules: &Rules,
-    places: &[Place],
+    (places, earlier): (&[Place], bool),
     lines: &[Line],
     counted: &BTreeMap<String, Counted>,
     faults: &mut Vec<Fault>,
+    open: &mut Vec<Open>,
 ) {
     for (name, figure) in counted {
+        // A figure an earlier period never gives was not one of its figures.
+        if earlier && figure.lines.is_empty() {
+            continue;
+        }
         // Two lines that overlap do so at many points; once is enough to say it.
         let mut said = BTreeSet::new();
         for point in needed(&rules.figure[name], places) {
             match figure.holding(&point).as_slice() {
-                [] => faults.push(Fault::new(format!(
-                    "{name} is missing at {point}: add a line"
-                ))),
+                [] => open.push(Open {
+                    fault: Fault::new(missing(name, &point, earlier)),
+                    name: name.clone(),
+                    place: point,
+                    why: Unsettled::Missing,
+                }),
                 [_] => {}
                 [first, second, ..] => {
                     let pair = (lines[*first].number, lines[*second].number);
@@ -426,52 +663,189 @@ fn check_needed(
     }
 }
 
-/// A total agrees with its parts, exactly and before any rounding.
+/// Where a line at a place today knows nothing of stands to a total at `point`.
+enum Stands {
+    Under,
+    Elsewhere,
+    /// The line does not name what the total is for, and no place says it.
+    Unsaid,
+}
+
+fn stands(line: &Place, point: &Place, along: Option<&str>) -> Stands {
+    let mut stands = Stands::Under;
+    // Its period is this file's: one of another is a fault.
+    for (dimension, value) in point.0.iter().filter(|(d, _)| Some(d.as_str()) != along) {
+        match line.0.get(dimension) {
+            Some(named) if named != value => return Stands::Elsewhere,
+            Some(_) => {}
+            None => stands = Stands::Unsaid,
+        }
+    }
+    stands
+}
+
+/// An earlier file is held against today's places and cannot say that something stood somewhere
+/// else then, so what is said of it names that possibility too.
+const MOVED: &str = "such as a shop that has changed its owner since";
+
+/// What is said of a figure that no line gives.
+fn missing(name: &str, point: &Place, earlier: bool) -> String {
+    let or = if earlier {
+        format!(", unless it stood somewhere else then, {MOVED}")
+    } else {
+        String::new()
+    };
+    format!("{name} is missing at {point}: add a line{or}")
+}
+
+/// What is said of a total that is not the sum of its parts.
+fn disagrees(sums: &str, earlier: bool) -> String {
+    let or = if earlier {
+        format!(", or the parts stood somewhere else then, {MOVED}")
+    } else {
+        String::new()
+    };
+    format!("{sums}: one of them is wrong{or}")
+}
+
+/// A total agrees with its parts, exactly and before any rounding. A total that does not, or
+/// that has an open part, is open; the lines that give one are returned, by their index. `gone`
+/// are the lines of an earlier file at places today knows nothing of: they count as parts, and
+/// are no totals to check.
 fn check_sums(
     rules: &Rules,
     places: &[Place],
     lines: &[Line],
-    counted: &BTreeMap<String, Counted>,
-    faults: &mut Vec<Fault>,
-) {
-    // The one value at a point. Where there is none or several, that is already a fault, and
-    // the sum cannot be judged.
-    let value = |name: &str, point: &Place| -> Option<(Decimal, u64)> {
+    (counted, gone, along): (&BTreeMap<String, Counted>, &BTreeSet<usize>, Option<&str>),
+    open: &mut Vec<Open>,
+) -> BTreeSet<usize> {
+    // The lines that are not to be used, each with what is said about it.
+    let mut out: BTreeMap<usize, (Unsettled, Fault)> = BTreeMap::new();
+    // The one value at a point. Where there is none or several, that is already a fault or
+    // open, and the sum cannot be judged.
+    let value = |name: &str, point: &Place| -> Option<(Decimal, usize)> {
         match counted.get(name)?.holding(point).as_slice() {
-            [i] => Some((lines[*i].value?, lines[*i].number)),
+            [i] => Some((lines[*i].value?, *i)),
             _ => None,
         }
     };
+    // The points of the parts of a total at `point`: every place that exists under it.
+    let parts = |part: &str, point: &Place| {
+        let under: Vec<Place> = places
+            .iter()
+            .filter(|place| point.within(place))
+            .cloned()
+            .collect();
+        needed(&rules.figure[part], &under)
+    };
     for (total, part) in &rules.sum {
         for point in needed(&rules.figure[total], places) {
-            let Some((said, line)) = value(total, &point) else {
+            let Some((said, index)) = value(total, &point) else {
                 continue;
             };
-            // The parts: every place that exists under the total's place.
-            let under: Vec<Place> = places
+            let mut added = parts(part, &point)
                 .iter()
-                .filter(|place| point.within(place))
-                .cloned()
-                .collect();
-            let mut added = Some(Decimal::ZERO);
-            for at in needed(&rules.figure[part], &under) {
-                added = added.and_then(|sum| sum.checked_add(value(part, &at)?.0));
+                .try_fold(Decimal::ZERO, |sum, at| sum.checked_add(value(part, at)?.0));
+            for line in gone.iter().map(|i| &lines[*i]) {
+                if line.name != *part {
+                    continue;
+                }
+                added = match stands(&line.place, &point, along) {
+                    Stands::Under => added.and_then(|sum| sum.checked_add(line.value?)),
+                    Stands::Elsewhere => added,
+                    // It may be in this total or not: the total is taken as the file says it.
+                    Stands::Unsaid => None,
+                };
             }
             if let Some(added) = added
                 && added != said
             {
-                faults.push(Fault::at(
-                    line,
-                    format!(
-                        "{total} at {point} says {said}, {part} adds up to {added} there: one of them is wrong"
-                    ),
-                ));
+                let sums =
+                    format!("{total} at {point} says {said}, {part} adds up to {added} there");
+                let fault = Fault::at(lines[index].number, disagrees(&sums, along.is_some()));
+                out.insert(index, (Unsettled::Disagrees, fault.clone()));
+                open.push(Open {
+                    name: total.clone(),
+                    place: point,
+                    why: Unsettled::Disagrees,
+                    fault,
+                });
             }
         }
     }
+    // What is open spreads: to every point a line that is left out holds at, and to every total
+    // over an open part. Until nothing more becomes open, because totals may be parts of totals.
+    loop {
+        let known = open.len();
+        for (total, part) in &rules.sum {
+            // A total no line gives is missing or, in an earlier period, not there at all.
+            if counted
+                .get(total)
+                .is_some_and(|total| total.lines.is_empty())
+            {
+                continue;
+            }
+            for point in needed(&rules.figure[total], places) {
+                let is_open = |name: &str, point: &Place| {
+                    open.iter()
+                        .any(|one| one.name == name && one.place == *point)
+                };
+                if is_open(total, &point) {
+                    continue;
+                }
+                let line = value(total, &point).map(|(_, index)| index);
+                let found = line.and_then(|index| out.get(&index).cloned()).or_else(|| {
+                    let below = parts(part, &point)
+                        .into_iter()
+                        .find(|at| is_open(part, at))?;
+                    let message =
+                        format!("{total} at {point} cannot be checked: {part} at {below} is open");
+                    let fault = line.map_or_else(
+                        || Fault::new(message.clone()),
+                        |index| Fault::at(lines[index].number, message.clone()),
+                    );
+                    Some((Unsettled::Part, fault))
+                });
+                if let Some((why, fault)) = found {
+                    if let Some(index) = line {
+                        out.entry(index).or_insert_with(|| (why, fault.clone()));
+                    }
+                    open.push(Open {
+                        name: total.clone(),
+                        place: point,
+                        why,
+                        fault,
+                    });
+                }
+            }
+        }
+        if open.len() == known {
+            break;
+        }
+    }
+    out.into_keys().collect()
 }
 
 impl Figures {
+    /// The places it was read for: those that existed then.
+    #[must_use]
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    /// What is not settled; empty for a file read by [`read`].
+    #[must_use]
+    pub fn open(&self) -> &[Open] {
+        &self.open
+    }
+
+    /// The lines of an earlier period's file that are among no figures, in the file's order;
+    /// empty unless it was read by [`read_earlier`].
+    #[must_use]
+    pub fn left_out(&self) -> &[LeftOut] {
+        &self.left_out
+    }
+
     /// Every figure, in the order of the file.
     #[must_use]
     pub fn all(&self) -> &[Figure] {

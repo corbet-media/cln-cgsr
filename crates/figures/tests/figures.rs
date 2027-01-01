@@ -4,7 +4,10 @@
 
 use std::fmt::Write;
 
-use cgsr_figures::{Decimal, Figures, Place, Rules, Style, read, shown};
+use cgsr_figures::{
+    Decimal, Figures, LeftOut, Place, Rules, Style, Unknown, Unsettled, read, read_earlier,
+    read_open, shown,
+};
 
 const RULES: &str = include_str!("../examples/data/report.toml");
 const FILE: &str = include_str!("../examples/data/2031-05.csv");
@@ -523,5 +526,398 @@ fn a_language_without_number_marks_is_refused_and_not_read_as_english() {
     assert!(
         error.starts_with("no number marks for the language `xx`: use one of de, "),
         "{error}"
+    );
+}
+
+#[test]
+fn the_places_it_was_read_for_stay_with_it() {
+    assert_eq!(good().places(), places());
+}
+
+fn open_of(figures: &Figures) -> Vec<(String, String, Unsettled)> {
+    figures
+        .open()
+        .iter()
+        .map(|open| (open.name.clone(), open.place.to_string(), open.why))
+        .collect()
+}
+
+#[test]
+fn a_figure_no_line_gives_is_open_and_the_others_are_read() {
+    let figures = read_open(&rules(RULES), &places(), without_line(4).as_bytes()).unwrap();
+    assert_eq!(
+        open_of(&figures),
+        [(
+            "returns".to_owned(),
+            "{month=2031-05, shop=alder}".to_owned(),
+            Unsettled::Missing
+        )]
+    );
+    assert_eq!(figures.all().len(), 5);
+    assert!(read(&rules(RULES), &places(), without_line(4).as_bytes()).is_err());
+}
+
+#[test]
+fn a_total_that_does_not_agree_is_open_and_is_none_of_the_figures() {
+    let file = with_line(
+        6,
+        "takings-total,,2031-05,quince,8300.8,EUR,bookkeeping May",
+    );
+    let figures = read_open(&rules(RULES), &places(), file.as_bytes()).unwrap();
+    assert_eq!(
+        open_of(&figures),
+        [(
+            "takings-total".to_owned(),
+            "{month=2031-05, owner=quince}".to_owned(),
+            Unsettled::Disagrees
+        )]
+    );
+    assert_eq!(
+        figures.open()[0].fault.to_string(),
+        "line 6: takings-total at {month=2031-05, owner=quince} says 8300.8, takings adds up to \
+         8300.7 there: one of them is wrong"
+    );
+    assert!(
+        !figures
+            .all()
+            .iter()
+            .any(|f| f.value.to_string() == "8300.8")
+    );
+    assert_eq!(figures.all().len(), 5);
+}
+
+#[test]
+fn one_line_that_gives_a_disputed_total_to_several_leaves_each_of_them_open() {
+    // One total for both owners: right for neither Medlar nor, by chance, for Quince.
+    let mut lines: Vec<&str> = FILE.lines().collect();
+    lines.truncate(5);
+    lines.push("takings-total,,2031-05,,8300.7,EUR,bookkeeping May");
+    let figures = read_open(&rules(RULES), &places(), lines.join("\n").as_bytes()).unwrap();
+    let places_open: Vec<String> = figures.open().iter().map(|o| o.place.to_string()).collect();
+    assert_eq!(
+        places_open,
+        [
+            "{month=2031-05, owner=medlar}",
+            "{month=2031-05, owner=quince}"
+        ]
+    );
+    // `read` says the one line's fault once.
+    assert_eq!(faults(&lines.join("\n")).len(), 1);
+}
+
+#[test]
+fn any_other_fault_refuses_the_file_and_what_would_be_open_is_said_too() {
+    let mut lines: Vec<&str> = FILE.lines().collect();
+    lines.remove(3);
+    lines[1] = "takings,alder,2031-05,,4312.7,CHF,till export of 2 June";
+    let file = lines.join("\n");
+    let refused = read_open(&rules(RULES), &places(), file.as_bytes()).unwrap_err();
+    assert_eq!(refused.faults.len(), 1, "{:?}", refused.faults);
+    assert!(refused.faults[0].message.contains("nothing is converted"));
+    assert_eq!(refused.open.len(), 1);
+    assert_eq!(refused.open[0].name, "returns");
+}
+
+/// The report with a total over the owners' totals.
+fn with_a_grand_total() -> Rules {
+    rules(&RULES.replace(
+        "sum = { takings-total = \"takings\" }",
+        "figure.grand = { label = \"All\", unit = \"EUR\", digits = 0, by = [\"month\"] }\nsum = { takings-total = \"takings\", grand = \"takings-total\" }",
+    ))
+}
+
+fn open_names(figures: &Figures) -> Vec<(&str, Unsettled)> {
+    figures
+        .open()
+        .iter()
+        .map(|open| (open.name.as_str(), open.why))
+        .collect()
+}
+
+#[test]
+fn a_total_over_an_open_total_is_open_too_though_it_adds_up_with_it() {
+    // Quince's total is wrong, and the grand total adds up with the wrong one.
+    let file = with_line(6, "takings-total,,2031-05,quince,9000,EUR,bookkeeping May");
+    let file = format!("{file}\ngrand,,2031-05,,12988,EUR,bookkeeping May\n");
+    let figures = read_open(&with_a_grand_total(), &places(), file.as_bytes()).unwrap();
+    assert_eq!(
+        open_names(&figures),
+        [
+            ("takings-total", Unsettled::Disagrees),
+            ("grand", Unsettled::Part)
+        ]
+    );
+    assert_eq!(
+        figures.open()[1].fault.to_string(),
+        "line 8: grand at {month=2031-05} cannot be checked: takings-total at {month=2031-05, owner=quince} is open"
+    );
+    assert!(!figures.all().iter().any(|f| f.name == "grand"));
+    // A strict reading says the fault once, at the total that does not agree.
+    let faults = faults_of(&with_a_grand_total(), &places(), file.as_bytes());
+    assert_eq!(faults.len(), 1, "{faults:?}");
+}
+
+#[test]
+fn a_missing_part_leaves_every_total_above_it_open() {
+    let file = format!(
+        "{}\ngrand,,2031-05,,12288.7,EUR,bookkeeping May\n",
+        without_line(2)
+    );
+    let figures = read_open(&with_a_grand_total(), &places(), file.as_bytes()).unwrap();
+    assert_eq!(
+        open_names(&figures),
+        [
+            ("takings", Unsettled::Missing),
+            ("takings-total", Unsettled::Part),
+            ("grand", Unsettled::Part)
+        ]
+    );
+}
+
+#[test]
+fn what_an_earlier_file_never_speaks_of_was_not_there() {
+    // Cedar has opened since, and the grand total is a new figure.
+    let mut places = places();
+    places.push(Place::from_iter([
+        ("owner", "quince"),
+        ("shop", "cedar"),
+        ("month", "2031-05"),
+    ]));
+    let figures = read_earlier(&with_a_grand_total(), &places, "month", FILE.as_bytes()).unwrap();
+    assert_eq!(open_names(&figures), []);
+    assert_eq!(figures.places().len(), 3);
+    // The totals are held against what was there, so a wrong one still shows.
+    let wrong = with_line(6, "takings-total,,2031-05,quince,9000,EUR,bookkeeping May");
+    let figures = read_earlier(&with_a_grand_total(), &places, "month", wrong.as_bytes()).unwrap();
+    assert_eq!(
+        open_names(&figures),
+        [("takings-total", Unsettled::Disagrees)]
+    );
+    // A shop the file does speak of has to have its figures.
+    let figures = read_earlier(
+        &with_a_grand_total(),
+        &places,
+        "month",
+        without_line(4).as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(open_names(&figures), [("returns", Unsettled::Missing)]);
+}
+
+/// Three shops in a month before, with their takings and one total; today there are two.
+const WITH_A_CLOSED_SHOP: &str = "name,shop,month,value,unit,source
+takings,alder,2031-04,100,EUR,till
+takings,birch,2031-04,200,EUR,till
+takings,cedar,2031-04,50,EUR,till
+total,,2031-04,350,EUR,books
+queue,cedar,2031-04,4,people,counter
+";
+
+const ONE_TOTAL: &str = r#"
+    dimensions = { shop = "open", month = "open" }
+    figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["shop", "month"] }
+    figure.total = { label = "All", unit = "EUR", digits = 0, by = ["month"] }
+    sum = { total = "takings" }
+"#;
+
+fn two_shops() -> Vec<Place> {
+    ["alder", "birch"]
+        .map(|shop| Place::from_iter([("shop", shop), ("month", "2031-04")]))
+        .into()
+}
+
+fn closed_shop(line: u64, name: &str, counted: bool, unknown: Unknown) -> LeftOut {
+    LeftOut {
+        line,
+        name: name.to_owned(),
+        unknown,
+        counted,
+    }
+}
+
+#[test]
+fn a_shop_closed_since_still_counts_in_the_total_of_its_file_and_is_shown_nowhere() {
+    let figures = read_earlier(
+        &rules(ONE_TOTAL),
+        &two_shops(),
+        "month",
+        WITH_A_CLOSED_SHOP.as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(open_names(&figures), []);
+    let shown: Vec<(&str, String)> = figures
+        .all()
+        .iter()
+        .map(|figure| (figure.name.as_str(), figure.value.to_string()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("takings", "100".to_owned()),
+            ("takings", "200".to_owned()),
+            ("total", "350".to_owned())
+        ]
+    );
+    let cedar = Unknown::Value {
+        dimension: "shop".to_owned(),
+        value: "cedar".to_owned(),
+    };
+    // A figure the report no longer has is said too, and counts in nothing.
+    assert_eq!(
+        figures.left_out(),
+        [
+            closed_shop(4, "takings", true, cedar),
+            closed_shop(6, "queue", false, Unknown::Figure)
+        ]
+    );
+    // A total that is wrong with the closed shop counted is still wrong.
+    let wrong = WITH_A_CLOSED_SHOP.replace(",350,", ",300,");
+    let figures = read_earlier(&rules(ONE_TOTAL), &two_shops(), "month", wrong.as_bytes()).unwrap();
+    assert_eq!(open_names(&figures), [("total", Unsettled::Disagrees)]);
+    // For the period's own file, each of these is a fault.
+    let faults = faults_of(
+        &rules(ONE_TOTAL),
+        &two_shops(),
+        WITH_A_CLOSED_SHOP.as_bytes(),
+    );
+    let faults = faults.join("\n");
+    assert!(faults.contains("no rule for figure `queue`"), "{faults}");
+    assert!(faults.contains("shop=cedar} exists"), "{faults}");
+}
+
+#[test]
+fn where_a_closed_shop_does_not_say_whose_it_was_those_totals_are_taken_as_said() {
+    let by_owner = ONE_TOTAL
+        .replace(
+            "month = \"open\" }\n",
+            "month = \"open\", owner = \"locked\" }\n",
+        )
+        .replace("by = [\"month\"]", "by = [\"owner\", \"month\"]");
+    let places: Vec<Place> = [("quince", "alder"), ("medlar", "birch")]
+        .into_iter()
+        .flat_map(|(owner, shop)| {
+            [
+                Place::from_iter([("shop", shop), ("month", "2031-04")]),
+                Place::from_iter([("owner", owner), ("shop", shop), ("month", "2031-04")]),
+            ]
+        })
+        .collect();
+    let file = "name,shop,owner,month,value,unit,source
+takings,alder,,2031-04,100,EUR,till
+takings,birch,,2031-04,200,EUR,till
+takings,cedar,,2031-04,50,EUR,till
+total,,quince,2031-04,150,EUR,books
+total,,medlar,2031-04,200,EUR,books
+total,,rowan,2031-04,7,EUR,books
+";
+    let figures = read_earlier(&rules(&by_owner), &places, "month", file.as_bytes()).unwrap();
+    assert_eq!(open_names(&figures), []);
+    assert_eq!(figures.all().len(), 4);
+    // An owner who has gone is left out like their shop.
+    assert_eq!(
+        figures.left_out()[1],
+        closed_shop(
+            7,
+            "total",
+            false,
+            Unknown::Value {
+                dimension: "owner".to_owned(),
+                value: "rowan".to_owned(),
+            }
+        )
+    );
+}
+
+#[test]
+fn a_line_of_another_period_in_an_earlier_file_is_a_fault() {
+    let file = WITH_A_CLOSED_SHOP.replace("alder,2031-04", "alder,2031-03");
+    let refused =
+        read_earlier(&rules(ONE_TOTAL), &two_shops(), "month", file.as_bytes()).unwrap_err();
+    assert_eq!(refused.faults.len(), 1, "{:?}", refused.faults);
+    assert!(refused.faults[0].to_string().contains("no place"));
+}
+
+/// Today Alder and Birch are Quince's and Cedar is Rowan's; Alder was Rowan's in the month
+/// before.
+fn after_alder_changed_its_owner() -> Vec<Place> {
+    [("quince", "alder"), ("quince", "birch"), ("rowan", "cedar")]
+        .into_iter()
+        .flat_map(|(owner, shop)| {
+            [
+                Place::from_iter([("shop", shop), ("month", "2031-04")]),
+                Place::from_iter([("owner", owner), ("shop", shop), ("month", "2031-04")]),
+            ]
+        })
+        .collect()
+}
+
+const BY_OWNER: &str = r#"
+    dimensions = { shop = "open", month = "open", owner = "locked" }
+    figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["owner", "shop", "month"] }
+    figure.total = { label = "All", unit = "EUR", digits = 0, by = ["owner", "month"] }
+    sum = { total = "takings" }
+"#;
+
+#[test]
+fn a_shop_that_has_changed_its_owner_is_said_to_be_missing_there_or_moved() {
+    let file = "name,shop,owner,month,value,unit,source
+takings,alder,rowan,2031-04,100,EUR,till
+takings,cedar,rowan,2031-04,50,EUR,till
+takings,birch,quince,2031-04,200,EUR,till
+total,,rowan,2031-04,150,EUR,books
+total,,quince,2031-04,200,EUR,books
+";
+    let figures = read_earlier(
+        &rules(BY_OWNER),
+        &after_alder_changed_its_owner(),
+        "month",
+        file.as_bytes(),
+    )
+    .unwrap();
+    // Said, and not shown as a dash: a forgotten line looks the same.
+    assert_eq!(
+        open_names(&figures),
+        [("takings", Unsettled::Missing), ("total", Unsettled::Part)]
+    );
+    assert_eq!(
+        figures.open()[0].fault.message,
+        "takings is missing at {month=2031-04, owner=quince, shop=alder}: add a line, unless it stood somewhere else then, such as a shop that has changed its owner since"
+    );
+    // Quince's total is shown nowhere, Rowan's with Alder in it as the file says it.
+    let totals: Vec<String> = figures
+        .all()
+        .iter()
+        .filter(|figure| figure.name == "total")
+        .map(|figure| format!("{} {}", figure.place, figure.value))
+        .collect();
+    assert_eq!(totals, ["{month=2031-04, owner=rowan} 150"]);
+    assert_eq!(figures.left_out().len(), 1, "{:?}", figures.left_out());
+}
+
+#[test]
+fn a_total_of_an_earlier_file_that_disagrees_may_be_over_parts_that_have_moved() {
+    // Shops alone name no owner, so the file cannot say whose Alder was.
+    let by_shop = BY_OWNER.replace("by = [\"owner\", \"shop\", ", "by = [\"shop\", ");
+    let file = "name,shop,owner,month,value,unit,source
+takings,alder,,2031-04,100,EUR,till
+takings,cedar,,2031-04,50,EUR,till
+takings,birch,,2031-04,200,EUR,till
+total,,rowan,2031-04,150,EUR,books
+total,,quince,2031-04,200,EUR,books
+";
+    let places = after_alder_changed_its_owner();
+    let moved = "one of them is wrong, or the parts stood somewhere else then, such as a shop that has changed its owner since";
+    let figures = read_earlier(&rules(&by_shop), &places, "month", file.as_bytes()).unwrap();
+    assert_eq!(figures.open().len(), 2);
+    for open in figures.open() {
+        assert!(open.fault.message.ends_with(moved), "{}", open.fault);
+    }
+    // The period's own file is read with its own places.
+    let faults = faults_of(&rules(&by_shop), &places, file.as_bytes());
+    assert!(
+        faults
+            .iter()
+            .all(|fault| fault.ends_with("one of them is wrong")),
+        "{faults:?}"
     );
 }

@@ -38,12 +38,52 @@ sum = { takings-total = "takings" }
   reason is owed. A decimal goes in quotes (`"2.5"`): without them it is a binary float before
   anyone here sees it.
 
-The caller also hands in the places that exist, such as owner `quince` with shop `alder`.
+The caller also hands in the places that exist, such as owner `quince` with shop `alder`: see
+below.
 
 A figure of one month never fills a gap in another: counted by `month`, it is missing until
 the file has it for that month. Whoever puts the figures on pages keeps it so and declares the
 month as a dimension whose values hold only where they are written. With one whose values hold
 until the next, last month's figure would stand in the gap and nothing would say so.
+
+## What may be open
+
+`read` refuses a file with anything wrong in it. `read_open` is for a draft: a figure that no
+line gives, and a total that is not the sum of its parts, are listed in `Figures::open` and do not
+refuse the file. A total over an open part is open too, and so is every total above it. An open
+total is not among the figures, so it is shown, drawn and compared nowhere. Everything else that
+is wrong stays a fault.
+
+`read_earlier` reads the file of a period before against today's rules and places. Nobody
+corrects such a file by hand:
+
+- What it never speaks of was not there yet. A place with a value no line names, such as a shop
+  opened since, is none of its places, and a figure no line gives is not missing. A shop that has
+  changed its owner since is reported as missing at the new one, and the message says so.
+- What today knows nothing of, such as a shop closed since or a figure dropped since, is not among
+  the figures and is listed in `Figures::left_out`. A closed shop's lines still count in the
+  file's totals; where they do not say whose total (totals by owner), those totals are taken as
+  the file says them.
+
+## The dimensions
+
+What a figure can be counted by is the report's to name; no name is known here. What exists along
+each dimension is written as a list, each entry with an `id` and a `name`:
+
+```toml
+shop = [{ id = "alder", name = "Alder" }, { id = "birch", name = "Birch" }]
+owner = [{ id = "quince", name = "Quince Example", shop = ["alder", "birch"] },
+         { id = "medlar", name = "Medlar Example", shop = ["birch"] }]
+```
+
+An entry may name entries of another list, under that dimension's name: here each owner names
+its shops. Every entry of such a list names them (`shop = []` for none), and the list that is
+named names none itself. A figure is needed once at every place that exists: counted by shop, for
+each shop; counted by owner and shop, for each shop of each owner.
+
+`Lists::read` takes such a table and the dimensions that are to be listed, and gives the places
+and each entry's id and name, or every fault at once. A dimension along which the program itself
+says what exists, such as the month of a run, is not listed: it is added to each place.
 
 ## What moved
 

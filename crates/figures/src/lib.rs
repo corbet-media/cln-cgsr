@@ -6,7 +6,13 @@
 //!
 //! - [`Rules`]: what each figure is called, its unit and digits, what it is counted by, and which
 //!   totals have to agree with their parts.
+//! - [`Lists`]: what exists along each dimension, such as the shops and the owners, and with
+//!   that the places a figure can stand at.
 //! - [`read`]: the file, checked against the rules and the places that exist. All faults at once.
+//! - [`read_open`]: the same for a draft, where a figure that is missing or a total that does not
+//!   agree is open instead of refusing the file. [`read_earlier`] reads the file of a period
+//!   before: what it never speaks of was not there, and what today knows nothing of is left out
+//!   and listed.
 //! - [`Figures::all`] and [`Figures::show`]: each figure with its [`Place`] and its finished text,
 //!   which is what a page is filled from.
 //! - [`moved`]: the figures of a run held against those of the run before: which of them moved
@@ -17,6 +23,7 @@
 
 #![forbid(unsafe_code)]
 
+mod lists;
 mod moved;
 mod place;
 mod read;
@@ -25,9 +32,12 @@ mod show;
 
 use std::fmt;
 
+pub use lists::{Entry, ListFault, Lists};
 pub use moved::{At, Change, Moved, moved};
 pub use place::Place;
-pub use read::{Figure, Figures, read};
+pub use read::{
+    Figure, Figures, LeftOut, Open, Refused, Unknown, Unsettled, read, read_earlier, read_open,
+};
 pub use rules::{Rule, Rules};
 pub use rust_decimal::Decimal;
 pub use show::{Style, shown};

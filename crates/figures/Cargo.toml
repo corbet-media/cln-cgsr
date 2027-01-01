@@ -16,8 +16,7 @@ csv = "1.4"
 rust_decimal = { version = "1.43", default-features = false }
 # The rules come in as plain data.
 serde = { version = "1.0", features = ["derive"] }
-
-[dev-dependencies]
+# The lists of what exists come in as a table somebody else has read.
 toml = "1"
 
 [lints.rust]
