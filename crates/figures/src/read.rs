@@ -129,6 +129,28 @@ impl Counted {
     }
 }
 
+/// The lines of a file as the sums are made from them.
+#[derive(Clone, Copy)]
+struct Read<'a> {
+    lines: &'a [Line],
+    counted: &'a BTreeMap<String, Counted>,
+    /// Lines of an earlier file at places today knows nothing of, by their index.
+    gone: &'a BTreeSet<usize>,
+    /// Lines with something wrong of their own, by their index.
+    unsound: &'a BTreeSet<usize>,
+}
+
+impl Read<'_> {
+    /// The one value at a point. Where there is none or several, that is already a fault or
+    /// open, and the sum cannot be judged.
+    fn value(&self, name: &str, point: &Place) -> Option<(Decimal, usize)> {
+        match self.counted.get(name)?.holding(point).as_slice() {
+            [i] => Some((self.lines[*i].value?, *i)),
+            _ => None,
+        }
+    }
+}
+
 /// A line while it is being checked: its value may be unreadable.
 struct Line {
     name: String,
@@ -283,8 +305,12 @@ fn judged(
     let mut existing = BTreeMap::new();
     // The lines of an earlier file at places today knows nothing of, by their index.
     let mut gone = BTreeSet::new();
+    // The lines with something wrong of their own, by their index.
+    let mut unsound = BTreeSet::new();
     for (i, line) in lines.iter_mut().enumerate() {
-        check_line(rules, line, &mut faults);
+        if !check_line(rules, line, &mut faults) {
+            unsound.insert(i);
+        }
         if exists(places, &line.place, &mut existing) {
             continue;
         }
@@ -321,7 +347,13 @@ fn judged(
             &mut open,
         );
     }
-    let disputed = check_sums(rules, &there, &lines, (&counted, &gone, earlier), &mut open);
+    let read = Read {
+        lines: &lines,
+        counted: &counted,
+        gone: &gone,
+        unsound: &unsound,
+    };
+    let disputed = check_sums(rules, &there, &read, earlier, &mut open);
     if !faults.is_empty() {
         return Err(Refused { faults, open });
     }
@@ -547,7 +579,9 @@ fn decimal(value: &str) -> Result<Decimal, String> {
     })
 }
 
-fn check_line(rules: &Rules, line: &mut Line, faults: &mut Vec<Fault>) {
+/// Says what is wrong with the line by itself; `true` when nothing is.
+fn check_line(rules: &Rules, line: &mut Line, faults: &mut Vec<Fault>) -> bool {
+    let said = faults.len();
     let mut fault = |message: String| faults.push(Fault::at(line.number, message));
     let name = &line.name;
     let rule = rules.figure.get(name);
@@ -588,6 +622,7 @@ fn check_line(rules: &Rules, line: &mut Line, faults: &mut Vec<Fault>) {
             ));
         }
     }
+    faults.len() == said
 }
 
 /// The lines of each figure by place; a line that repeats another's place is reported and left
@@ -715,42 +750,37 @@ fn disagrees(sums: &str, earlier: bool) -> String {
 fn check_sums(
     rules: &Rules,
     places: &[Place],
-    lines: &[Line],
-    (counted, gone, along): (&BTreeMap<String, Counted>, &BTreeSet<usize>, Option<&str>),
+    read: &Read,
+    along: Option<&str>,
     open: &mut Vec<Open>,
 ) -> BTreeSet<usize> {
-    // The lines that are not to be used, each with what is said about it.
-    let mut out: BTreeMap<usize, (Unsettled, Fault)> = BTreeMap::new();
-    // The one value at a point. Where there is none or several, that is already a fault or
-    // open, and the sum cannot be judged.
-    let value = |name: &str, point: &Place| -> Option<(Decimal, usize)> {
-        match counted.get(name)?.holding(point).as_slice() {
-            [i] => Some((lines[*i].value?, *i)),
-            _ => None,
-        }
-    };
-    // The points of the parts of a total at `point`: every place that exists under it.
-    let parts = |part: &str, point: &Place| {
-        let under: Vec<Place> = places
-            .iter()
-            .filter(|place| point.within(place))
-            .cloned()
-            .collect();
-        needed(&rules.figure[part], &under)
+    let Read {
+        lines,
+        gone,
+        unsound,
+        ..
+    } = *read;
+    let mut out = Out::new();
+    // A part with a fault of its own is not added: "one of them is wrong" about a sum made of
+    // it would only send the reader after a total that may well be right.
+    let sound = |name: &str, point: &Place| {
+        read.value(name, point)
+            .filter(|(_, index)| !unsound.contains(index))
     };
     for (total, part) in &rules.sum {
         for point in needed(&rules.figure[total], places) {
-            let Some((said, index)) = value(total, &point) else {
+            let Some((said, index)) = read.value(total, &point) else {
                 continue;
             };
-            let mut added = parts(part, &point)
+            let mut added = parts(rules, places, part, &point)
                 .iter()
-                .try_fold(Decimal::ZERO, |sum, at| sum.checked_add(value(part, at)?.0));
-            for line in gone.iter().map(|i| &lines[*i]) {
+                .try_fold(Decimal::ZERO, |sum, at| sum.checked_add(sound(part, at)?.0));
+            for (i, line) in gone.iter().map(|i| (i, &lines[*i])) {
                 if line.name != *part {
                     continue;
                 }
                 added = match stands(&line.place, &point, along) {
+                    Stands::Under if unsound.contains(i) => None,
                     Stands::Under => added.and_then(|sum| sum.checked_add(line.value?)),
                     Stands::Elsewhere => added,
                     // It may be in this total or not: the total is taken as the file says it.
@@ -773,13 +803,22 @@ fn check_sums(
             }
         }
     }
-    // What is open spreads: to every point a line that is left out holds at, and to every total
-    // over an open part. Until nothing more becomes open, because totals may be parts of totals.
+    spread(rules, places, read, &mut out, open);
+    out.into_keys().collect()
+}
+
+/// The lines that are not to be used, by their index, each with what is said about it.
+type Out = BTreeMap<usize, (Unsettled, Fault)>;
+
+/// What is open spreads: to every point a line that is left out holds at, and to every total
+/// over an open part. Until nothing more becomes open, because totals may be parts of totals.
+fn spread(rules: &Rules, places: &[Place], read: &Read, out: &mut Out, open: &mut Vec<Open>) {
     loop {
         let known = open.len();
         for (total, part) in &rules.sum {
             // A total no line gives is missing or, in an earlier period, not there at all.
-            if counted
+            if read
+                .counted
                 .get(total)
                 .is_some_and(|total| total.lines.is_empty())
             {
@@ -793,16 +832,16 @@ fn check_sums(
                 if is_open(total, &point) {
                     continue;
                 }
-                let line = value(total, &point).map(|(_, index)| index);
+                let line = read.value(total, &point).map(|(_, index)| index);
                 let found = line.and_then(|index| out.get(&index).cloned()).or_else(|| {
-                    let below = parts(part, &point)
+                    let below = parts(rules, places, part, &point)
                         .into_iter()
                         .find(|at| is_open(part, at))?;
                     let message =
                         format!("{total} at {point} cannot be checked: {part} at {below} is open");
                     let fault = line.map_or_else(
                         || Fault::new(message.clone()),
-                        |index| Fault::at(lines[index].number, message.clone()),
+                        |index| Fault::at(read.lines[index].number, message.clone()),
                     );
                     Some((Unsettled::Part, fault))
                 });
@@ -823,7 +862,16 @@ fn check_sums(
             break;
         }
     }
-    out.into_keys().collect()
+}
+
+/// The points of the parts of a total at `point`: every place that exists under it.
+fn parts(rules: &Rules, places: &[Place], part: &str, point: &Place) -> BTreeSet<Place> {
+    let under: Vec<Place> = places
+        .iter()
+        .filter(|place| point.within(place))
+        .cloned()
+        .collect();
+    needed(&rules.figure[part], &under)
 }
 
 impl Figures {

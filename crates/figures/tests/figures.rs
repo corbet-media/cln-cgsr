@@ -308,6 +308,22 @@ fn a_total_that_does_not_agree_with_its_parts_shows_both_numbers() {
 }
 
 #[test]
+fn nothing_is_said_of_a_sum_while_one_of_its_parts_has_a_fault() {
+    // A total that does not agree, and a part of it without its source.
+    let file = with_line(6, "takings-total,,2031-05,quince,8300.8,EUR,bookkeeping");
+    let line = file
+        .lines()
+        .find(|line| line.starts_with("takings,alder,"))
+        .expect("a part of the total");
+    let (before, _) = line.rsplit_once(',').expect("a source");
+    let said = faults(&file.replace(line, &format!("{before},")));
+    assert!(
+        matches!(&said[..], [one] if one.ends_with("no source: say where the number comes from")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn ten_times_a_tenth_adds_up_to_one() {
     let rules = rules(
         r#"
