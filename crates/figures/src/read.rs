@@ -531,6 +531,7 @@ fn lines(
             place: rules
                 .dimensions
                 .keys()
+                .filter(|d| columns.contains_key(d.as_str()))
                 .map(|d| (d.clone(), cell(d)))
                 .filter(|(_, v)| !v.is_empty())
                 .collect(),
@@ -587,8 +588,12 @@ fn columns<'a>(
             ));
         }
     }
+    // A dimension no figure is counted by has nothing to say in any line: its column may be left
+    // out. Every other one has to be there, or a forgotten one would read as "for all of them".
+    let needless =
+        |column: &str| rules.dimensions.contains_key(column) && !counts_by(rules, column);
     for column in &wanted {
-        if !found.contains_key(column) {
+        if !found.contains_key(column) && !needless(column) {
             faults.push(Fault::at(1, format!("column `{column}` is missing: {all}")));
         }
     }
@@ -597,6 +602,14 @@ fn columns<'a>(
     } else {
         Err(faults)
     }
+}
+
+/// Whether any figure is counted by `dimension`.
+pub(crate) fn counts_by(rules: &Rules, dimension: &str) -> bool {
+    rules
+        .figure
+        .values()
+        .any(|figure| figure.by.iter().any(|by| by == dimension))
 }
 
 /// Digits, at most one point with digits on both sides, at most a minus in front. A thousands

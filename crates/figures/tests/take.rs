@@ -292,6 +292,39 @@ fn what_is_the_same_for_every_line_is_handed_in_and_comes_from_no_column() {
 }
 
 #[test]
+fn a_dimension_no_figure_is_counted_by_gets_no_column() {
+    // A list that only says what else there is, such as remarks about the kitchens.
+    let text = RULES
+        .replace(
+            "kitchen = \"open\" }",
+            "kitchen = \"open\", remark = \"open\" }",
+        )
+        .replace("[lists]", "[lists]\nremark = []");
+    let file = taken(&text, EXPORT).unwrap();
+    assert!(
+        file.starts_with("name,kitchen,value,unit,source\n"),
+        "{file}"
+    );
+    assert_eq!(file, taken(RULES, EXPORT).unwrap());
+    // A file written when every dimension had its column is the same file.
+    let old = file.replace("name,kitchen,", "name,kitchen,remark,");
+    let old: String = old
+        .lines()
+        .enumerate()
+        .map(|(i, line)| {
+            if i == 0 {
+                format!("{line}\n")
+            } else {
+                let (start, rest) = line.split_at(line.match_indices(',').nth(1).unwrap().0);
+                format!("{start},{rest}\n")
+            }
+        })
+        .collect();
+    assert_eq!(by_hand(old.as_bytes(), file.as_bytes()), []);
+    assert_eq!(by_hand(file.as_bytes(), old.as_bytes()), []);
+}
+
+#[test]
 fn a_total_the_export_has_a_column_for_or_says_nothing_of_is_not_added_up() {
     // No column for what is thrown away: nothing is made up for its total.
     let rules = RULES

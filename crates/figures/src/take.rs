@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use csv::{ReaderBuilder, StringRecord, Trim};
 use rust_decimal::Decimal;
 
-use crate::read::{decimal, needed, parts};
+use crate::read::{counts_by, decimal, needed, parts};
 use crate::{Fault, ListFault, Lists, Place, Rules};
 
 /// The key of `[columns]` that names what is not taken.
@@ -745,8 +745,9 @@ fn totals(rules: &Rules, columns: &Columns, places: &[Place], taken: &mut Taken,
 /// a column for each figure. `lists` says which entries there are, found by their id or their
 /// name; `fixed` is what is the same for every line and comes from no column, such as the month
 /// of a run; `name` is the export's file name, which each line gets as its source. Units come
-/// from the rules, and the numbers are written as plain decimals whatever the export does. An empty cell becomes no line, so that figure is open until somebody writes
-/// why there is none. A total the export has no column for is added up where every part is there.
+/// from the rules, and the numbers are written as plain decimals whatever the export does. An
+/// empty cell becomes no line, so that figure is open until somebody writes why there is none.
+/// A total the export has no column for is added up where every part is there.
 ///
 /// # Errors
 ///
@@ -797,7 +798,11 @@ pub fn take(
 
 fn write(rules: &Rules, taken: &Taken) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut file = csv::Writer::from_writer(Vec::new());
-    let dimensions = || rules.dimensions.keys().map(String::as_str);
+    // Only the dimensions something is counted by: a column for another one is never filled.
+    let dimensions = || {
+        let all = rules.dimensions.keys().map(String::as_str);
+        all.filter(|dimension| counts_by(rules, dimension))
+    };
     file.write_record(
         ["name"]
             .into_iter()
@@ -834,7 +839,9 @@ fn rows(file: &[u8]) -> Vec<(u64, Option<BTreeMap<String, String>>)> {
                 let line = record.position().map_or(0, csv::Position::line);
                 let cells = (record.len() == header.len()).then(|| {
                     let cells = header.iter().zip(&record);
-                    cells.map(|(h, c)| (h.to_owned(), c.to_owned())).collect()
+                    // An empty cell says the same as a column that is not there.
+                    let filled = cells.filter(|(_, c)| !c.is_empty());
+                    filled.map(|(h, c)| (h.to_owned(), c.to_owned())).collect()
                 });
                 (line, cells)
             }

@@ -13,7 +13,8 @@ cargo run -p cgsr_figures --example show -- $d/report.toml $d/places.toml $d/203
 ## The file
 
 Comma separated, a header, then one line for each figure. Columns, in any order: `name`, one for
-each dimension of the report, `value`, `unit`, `source`.
+each dimension of the report, `value`, `unit`, `source`. A dimension that no figure is counted by needs
+no column, and `take` writes none.
 
 - An empty cell of a dimension: the figure holds for all its values.
 - A value is a plain decimal: `4312.7`, `-0.5`. No thousands mark, no decimal comma, no exponent.

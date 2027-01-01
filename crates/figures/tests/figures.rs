@@ -137,6 +137,31 @@ fn a_line_with_another_number_of_cells_is_refused() {
 }
 
 #[test]
+fn a_dimension_no_figure_is_counted_by_needs_no_column() {
+    let rules = rules(
+        r#"
+        dimensions = { shop = "open", remark = "open" }
+        figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["shop"] }
+        "#,
+    );
+    let places = [Place::from_iter([("shop", "alder"), ("remark", "oven")])];
+    let without = "name,shop,value,unit,source\ntakings,alder,5,EUR,till\n";
+    assert_eq!(faults_of(&rules, &places, without.as_bytes()), [""; 0]);
+    // The column may stand, and then nothing goes into it.
+    let with = "name,shop,remark,value,unit,source\ntakings,alder,,5,EUR,till\n";
+    assert_eq!(faults_of(&rules, &places, with.as_bytes()), [""; 0]);
+    let filled = with.replace("alder,,5", "alder,oven,5");
+    let said = faults_of(&rules, &places, filled.as_bytes());
+    assert!(said[0].ends_with("leave `remark` empty"), "{said:?}");
+    // One something is counted by is needed as ever.
+    let none = "name,value,unit,source\ntakings,5,EUR,till\n";
+    assert_eq!(
+        faults_of(&rules, &places, none.as_bytes()),
+        ["line 1: column `shop` is missing: name, remark, shop, value, unit, source"]
+    );
+}
+
+#[test]
 fn a_value_is_a_plain_decimal() {
     for value in [
         "4'312.7", "4,312.7", "4312,7", "1e3", "+1", ".5", "5.", "1.2.3", "--1",
