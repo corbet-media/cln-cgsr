@@ -78,7 +78,7 @@ pub fn moved(
         let rule = rules
             .figure
             .get(&figure.name)
-            .ok_or_else(|| Fault::new(format!("no rule for figure `{}`", figure.name)))?;
+            .ok_or_else(|| Fault::new(format!("there is no figure `{}`", figure.name)))?;
         let place = figure.place.cut(across.iter().copied());
         let mut compared = false;
         for (point, old) in meeting(earlier.get(figure.name.as_str()), &place) {

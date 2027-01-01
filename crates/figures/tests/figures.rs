@@ -139,7 +139,7 @@ fn a_line_with_another_number_of_cells_is_refused() {
 #[test]
 fn a_value_is_a_plain_decimal() {
     for value in [
-        "4'312.7", "4,312.7", "4312,7", "1e3", "+1", ".5", "5.", "1.2.3", "--1", "",
+        "4'312.7", "4,312.7", "4312,7", "1e3", "+1", ".5", "5.", "1.2.3", "--1",
     ] {
         // In quotes, so that a comma stays inside the cell.
         let line = format!("takings,alder,2031-05,,\"{value}\",EUR,till");
@@ -181,7 +181,7 @@ fn a_name_has_to_be_able_to_be_a_fields_name() {
 fn a_figure_without_a_rule_is_refused() {
     assert_eq!(
         faults(&with_more("takngs,alder,2031-05,,1,EUR,till")),
-        ["line 8: no rule for figure `takngs`: the rules have returns, takings, takings-total"]
+        ["line 8: there is no figure `takngs`: the figures are returns, takings, takings-total"]
     );
 }
 
@@ -190,7 +190,7 @@ fn a_unit_and_a_source_are_never_empty() {
     assert_eq!(
         faults(&with_line(2, "takings,alder,2031-05,,4312.7,,")),
         [
-            "line 2: no unit: write it",
+            "line 2: no unit: write EUR",
             "line 2: no source: say where the number comes from",
         ]
     );
@@ -201,9 +201,7 @@ fn a_unit_other_than_the_rules_is_refused_and_never_converted() {
     // And no sum is made of it, which would only report the same mistake twice.
     assert_eq!(
         faults(&with_line(2, "takings,alder,2031-05,,431270,cent,till")),
-        [
-            "line 2: takings is in EUR by its rule, this line says cent: nothing is converted, hand it in in EUR"
-        ]
+        ["line 2: takings is in EUR, this line says cent: nothing is converted, hand it in in EUR"]
     );
 }
 
@@ -272,8 +270,8 @@ fn an_empty_cell_holds_for_every_value_of_its_dimension() {
     assert_eq!(
         faults_of(&rules(RULES), &places, file.as_bytes()),
         [
-            "returns is missing at {month=2031-06, shop=alder}: add a line",
-            "takings-total is missing at {month=2031-06, owner=quince}: add a line",
+            "returns is missing at {month=2031-06, shop=alder}: add a line; where there is no number, leave `value` empty and say why in `source`",
+            "takings-total is missing at {month=2031-06, owner=quince}: add a line; where there is no number, leave `value` empty and say why in `source`",
         ]
     );
 }
@@ -282,14 +280,16 @@ fn an_empty_cell_holds_for_every_value_of_its_dimension() {
 fn a_figure_is_needed_at_every_place_it_is_counted_by() {
     assert_eq!(
         faults(&without_line(5)),
-        ["returns is missing at {month=2031-05, shop=birch}: add a line"]
+        [
+            "returns is missing at {month=2031-05, shop=birch}: add a line; where there is no number, leave `value` empty and say why in `source`"
+        ]
     );
     // A rule with no line at all is missing everywhere, not quietly empty.
     assert_eq!(
         faults(&without_line(5).replace("returns,alder,2031-05,,7.42,%,counter log May\n", "")),
         [
-            "returns is missing at {month=2031-05, shop=alder}: add a line",
-            "returns is missing at {month=2031-05, shop=birch}: add a line",
+            "returns is missing at {month=2031-05, shop=alder}: add a line; where there is no number, leave `value` empty and say why in `source`",
+            "returns is missing at {month=2031-05, shop=birch}: add a line; where there is no number, leave `value` empty and say why in `source`",
         ]
     );
 }
@@ -323,6 +323,175 @@ fn nothing_is_said_of_a_sum_while_one_of_its_parts_has_a_fault() {
     );
 }
 
+/// The figures without a number, each as `name place: why`.
+fn without_number(figures: &Figures) -> Vec<String> {
+    let without = figures.without_number().iter();
+    without
+        .map(|one| format!("{} {}: {}", one.name, one.place, one.source))
+        .collect()
+}
+
+const NOT_SENT: &str = "takings,alder,2031-05,,,,Alder has not sent it";
+
+#[test]
+fn an_empty_value_with_a_source_says_there_is_no_number_and_a_total_over_it_has_none() {
+    // The total of Quince, who has Alder, is left out; Medlar's is over Birch alone.
+    let file = with_line(2, NOT_SENT).replace(
+        "takings-total,,2031-05,quince,8300.7,EUR,bookkeeping May\n",
+        "",
+    );
+    let file = file.replace(
+        "takings-total,,2031-05,quince,8300.7,EUR,bookkeeping May",
+        "",
+    );
+    let read = read(&rules(RULES), &places(), file.as_bytes()).expect("settled, not open");
+    assert_eq!(read.open(), []);
+    assert_eq!(
+        without_number(&read),
+        [
+            "takings {month=2031-05, shop=alder}: Alder has not sent it",
+            "takings-total {month=2031-05, owner=quince}: Alder has not sent it",
+        ]
+    );
+    let held: Vec<String> = read
+        .all()
+        .iter()
+        .map(|one| format!("{} {}", one.name, one.place))
+        .filter(|name| name.contains("alder") || name.contains("quince"))
+        .collect();
+    assert_eq!(held, ["returns {month=2031-05, shop=alder}"]);
+}
+
+#[test]
+fn a_total_given_over_a_part_without_a_number_is_a_fault() {
+    assert_eq!(
+        faults(&with_line(2, NOT_SENT)),
+        [
+            "line 6: takings-total at {month=2031-05, owner=quince} is given a number, though takings at {month=2031-05, shop=alder} has none (line 2): leave its `value` empty too and say why in `source`, or hand in a figure of its own that says what it counts"
+        ]
+    );
+    // Left empty too, it is listed once, with its own words.
+    let file = with_line(2, NOT_SENT).replace(
+        "quince,8300.7,EUR,bookkeeping May",
+        "quince,,,not complete without Alder",
+    );
+    let read = read(&rules(RULES), &places(), file.as_bytes()).expect("settled");
+    assert_eq!(
+        without_number(&read),
+        [
+            "takings {month=2031-05, shop=alder}: Alder has not sent it",
+            "takings-total {month=2031-05, owner=quince}: not complete without Alder",
+        ]
+    );
+}
+
+#[test]
+fn an_empty_value_needs_a_source_and_no_unit_but_never_another_unit() {
+    let said = faults(&with_line(2, "takings,alder,2031-05,,,EUR,"));
+    assert!(
+        said.contains(
+            &"line 2: no value: write the number, or say in `source` why there is none".to_owned()
+        ),
+        "{said:?}"
+    );
+    let said = faults(&with_line(2, "takings,alder,2031-05,,,CHF,not sent"));
+    assert!(
+        said.iter()
+            .any(|fault| fault.starts_with("line 2: takings is in EUR")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_total_of_totals_over_a_part_without_a_number_has_none_either() {
+    let rules = rules(
+        r#"
+        dimensions = { town = "open", shop = "open" }
+        figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["town", "shop"] }
+        figure.town = { label = "Town", unit = "EUR", digits = 0, by = ["town"] }
+        figure.all = { label = "All", unit = "EUR", digits = 0, by = [] }
+        sum = { town = "takings", all = "town" }
+        "#,
+    );
+    let places = [("north", "alder"), ("south", "birch")]
+        .map(|(town, shop)| Place::from_iter([("town", town), ("shop", shop)]));
+    let file = "name,town,shop,value,unit,source
+takings,north,alder,,,not sent
+takings,south,birch,5,EUR,till
+town,south,,5,EUR,books
+";
+    let read = read(&rules, &places, file.as_bytes()).expect("settled");
+    assert_eq!(
+        without_number(&read),
+        [
+            "takings {shop=alder, town=north}: not sent",
+            "town {town=north}: not sent",
+            "all {}: not sent",
+        ]
+    );
+}
+
+#[test]
+fn a_total_without_a_number_is_not_open_whatever_else_is() {
+    // Alder not sent and Birch forgotten: Quince's total has no number, Medlar's waits.
+    let file = with_line(2, NOT_SENT)
+        .replace(
+            "takings,birch,2031-05,,3988.0,EUR,till export of 2 June\n",
+            "",
+        )
+        .replace(
+            "takings-total,,2031-05,quince,8300.7,EUR,bookkeeping May\n",
+            "",
+        )
+        .replace(
+            "takings-total,,2031-05,quince,8300.7,EUR,bookkeeping May",
+            "",
+        );
+    let read = read_open(&rules(RULES), &places(), file.as_bytes()).expect("read");
+    let open: Vec<String> = read
+        .open()
+        .iter()
+        .map(|one| format!("{} {}", one.name, one.place))
+        .collect();
+    assert_eq!(
+        open,
+        [
+            "takings {month=2031-05, shop=birch}",
+            "takings-total {month=2031-05, owner=medlar}",
+        ]
+    );
+}
+
+#[test]
+fn a_closed_shop_without_a_number_takes_its_old_total_with_it() {
+    // Cedar has closed since; it never sent April.
+    let rules = rules(
+        r#"
+        dimensions = { shop = "open", month = "open" }
+        figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["shop", "month"] }
+        figure.all = { label = "All", unit = "EUR", digits = 0, by = ["month"] }
+        sum = { all = "takings" }
+        "#,
+    );
+    let places = [Place::from_iter([("shop", "alder"), ("month", "2031-04")])];
+    let file = "name,shop,month,value,unit,source
+takings,alder,2031-04,5,EUR,till
+takings,cedar,2031-04,,,Cedar never sent it
+all,,2031-04,,,not complete
+";
+    let earlier = |file: &str| read_earlier(&rules, &places, "month", file.as_bytes());
+    let read = earlier(file).expect("read");
+    assert_eq!(without_number(&read), ["all {month=2031-04}: not complete"]);
+    assert_eq!(read.open(), []);
+    let given = earlier(&file.replace(",,,not complete", ",5,EUR,books")).expect_err("a fault");
+    assert!(
+        given.faults[0].message.starts_with(
+            "all at {month=2031-04} is given a number, though takings at {month=2031-04, shop=cedar} has none"
+        ),
+        "{given:?}"
+    );
+}
+
 #[test]
 fn ten_times_a_tenth_adds_up_to_one() {
     let rules = rules(
@@ -353,7 +522,7 @@ fn every_fault_is_said_at_once_in_the_order_of_the_lines() {
         [
             "line 2: value \"4'312.7\" is no plain decimal: write 4312.7 for 4'312.7",
             "line 5: no source: say where the number comes from",
-            "line 8: no rule for figure `takngs`: the rules have returns, takings, takings-total",
+            "line 8: there is no figure `takngs`: the figures are returns, takings, takings-total",
         ]
     );
 }
@@ -386,34 +555,50 @@ fn wrong_rules_are_said_before_the_file_is_read() {
         faults_of(&wrong, &places, b""),
         [
             "a dimension is called `value`, which is taken: give it another name",
-            "the rule `a b` cannot be a field's name: a letter, then letters, digits, `.`, `_` or `-`",
-            "the rule of a b has no unit: write one",
-            "the rule of a b asks for 29 digits: at most 28 can be held",
-            "a b is counted by `shop` twice: name it once",
-            "a b is counted by `month`, which is no dimension of the report",
+            "figure.a b cannot be a field's name: a letter, then letters, digits, `.`, `_` or `-`",
+            "figure.a b has no unit: write one, for a plain count too, such as unit = \"meals\"",
+            "figure.a b asks for 29 digits: at most 28 can be held",
+            "figure.a b is counted by `shop` twice: name it once",
+            "figure.a b is counted by `month`, which is no dimension of the report",
             "x is in m, its parts y in h: a sum needs one unit",
-            "the sum of y names gone, which has no rule",
+            "the sum of y names gone, and there is no figure.gone",
             "z cannot be the sum of itself: name the figure of its parts",
             "the places name `shp`, which is no dimension of the report",
-            "a b is counted by shop, shop, month, and no place that exists names all of it",
         ]
     );
 }
 
 #[test]
-fn a_figure_counted_by_something_no_place_names_would_be_needed_nowhere() {
-    let places = [Place::from_iter([("owner", "quince"), ("shop", "alder")])];
-    assert_eq!(
-        faults_of(&rules(RULES), &places, FILE.as_bytes()),
-        [
-            "returns is counted by shop, month, and no place that exists names all of it",
-            "takings is counted by shop, month, and no place that exists names all of it",
-            "takings-total is counted by owner, month, and no place that exists names all of it",
-        ]
+fn a_figure_counted_by_something_no_place_names_is_needed_nowhere() {
+    let rules = rules(
+        r#"
+        dimensions = { shop = "open", remark = "open" }
+        figure.takings = { label = "Takings", unit = "EUR", digits = 0, by = ["shop"] }
+        figure.cost = { label = "Cost", unit = "EUR", digits = 0, by = ["remark"] }
+        figure.costs = { label = "Costs", unit = "EUR", digits = 0, by = ["shop"] }
+        sum = { costs = "cost" }
+        "#,
     );
+    // No remark this month: none of its figures is needed, and their total is nothing.
+    let places = [Place::from_iter([("shop", "alder")])];
+    let file = "name,shop,remark,value,unit,source
+takings,alder,,5,EUR,till
+costs,alder,,0,EUR,books
+";
+    assert_eq!(faults_of(&rules, &places, file.as_bytes()), [""; 0]);
     assert_eq!(
-        faults_of(&rules(RULES), &[], FILE.as_bytes()),
+        faults_of(&rules, &[], file.as_bytes()),
         ["no place exists: hand in the places the report is made for"]
+    );
+}
+
+#[test]
+fn a_line_names_no_place_that_was_not_handed_in() {
+    let places = [Place::from_iter([("owner", "quince"), ("shop", "alder")])];
+    let said = faults_of(&rules(RULES), &places, FILE.as_bytes());
+    assert!(
+        said[0].starts_with("line 2: no place {month=2031-05, shop=alder} exists"),
+        "{said:?}"
     );
 }
 
@@ -471,8 +656,8 @@ fn a_limit_below_zero_is_refused() {
     assert_eq!(
         faults_of(&below, &[Place::default()], b"name,value,unit,source\n"),
         [
-            "the rule of a has a why_relative below 0: write 0 or more",
-            "the rule of a has a why_by below 0: write 0 or more",
+            "figure.a has a why_relative below 0: write 0 or more",
+            "figure.a has a why_by below 0: write 0 or more",
         ]
     );
 }
@@ -797,7 +982,7 @@ fn a_shop_closed_since_still_counts_in_the_total_of_its_file_and_is_shown_nowher
         WITH_A_CLOSED_SHOP.as_bytes(),
     );
     let faults = faults.join("\n");
-    assert!(faults.contains("no rule for figure `queue`"), "{faults}");
+    assert!(faults.contains("there is no figure `queue`"), "{faults}");
     assert!(faults.contains("shop=cedar} exists"), "{faults}");
 }
 

@@ -18,6 +18,11 @@ each dimension of the report, `value`, `unit`, `source`.
 - An empty cell of a dimension: the figure holds for all its values.
 - A value is a plain decimal: `4312.7`, `-0.5`. No thousands mark, no decimal comma, no exponent.
 - A name is a letter, then letters, digits, `.`, `_` or `-` (letters and digits of ASCII).
+- An empty value with a source says that there is no number, and why: `the kitchen has not sent
+  it`. Such a line needs no unit. A total over a part without a number has none either, with a
+  line of its own or without one; a number given for it all the same is a fault. These are listed
+  in `Figures::without_number`, are among no figures, and are not open: a report may go out with
+  them. A line that is not there at all is missing.
 
 ## The rules
 
@@ -45,6 +50,38 @@ A figure of one month never fills a gap in another: counted by `month`, it is mi
 the file has it for that month. Whoever puts the figures on pages keeps it so and declares the
 month as a dimension whose values hold only where they are written. With one whose values hold
 until the next, last month's figure would stand in the gap and nothing would say so.
+
+## From an office's export
+
+An office mostly has one row for each shop with a column for each figure. `take` makes the file
+above of it; it writes the file and does not replace it. Which column is what is said once:
+
+```toml
+[columns]
+shop = "Branch"
+takings = "Takings"
+returns = "Returned (%)"
+ignore = ["Month"]
+```
+
+- `;`, `,` or tab between the cells is told from the header.
+- Numbers are plain decimals, unless `[columns]` shows once how the export writes one thousand two
+  hundred and thirty-four, with or without decimals: `numbers = "1'234.56"`, `"1.234,56"`,
+  `"1 234,5"`, `"1234,56"`, `"1'234"`. Nothing is guessed from the numbers themselves. Thousands
+  stand in groups of three or not apart; `'` and `’`, the space and the no-break spaces are the
+  same. The figures file gets plain decimals. Without `numbers`, a cell such as `3.655` (one to
+  three digits, a point, three digits) is a fault too, since it may mean 3655.
+- Every column is named or ignored, and every named one is there; else the fault shows what to
+  write.
+- An entry is found by its `id` or its `name`; one that is in no list is a fault with the line for
+  the list.
+- Each cell becomes a line, its unit from the rules, the export's name its source. An empty cell
+  becomes none, so that figure stays open.
+- A total of `sum` that the export has no column for is added up where every part is there.
+  Nothing else is calculated.
+
+`by_hand` holds a figures file against what the last `take` wrote and names the lines somebody
+wrote or changed since, so that a caller does not write over them.
 
 ## What may be open
 
@@ -80,6 +117,10 @@ An entry may name entries of another list, under that dimension's name: here eac
 its shops. Every entry of such a list names them (`shop = []` for none), and the list that is
 named names none itself. A figure is needed once at every place that exists: counted by shop, for
 each shop; counted by owner and shop, for each shop of each owner.
+
+A list may be empty (`remark = []`): nothing is there along it this time, no figure counted by
+it is needed, and a total over such figures is 0. It still has to be written. When every list is
+empty no place comes of them, and the caller hands in one without a dimension.
 
 `Lists::read` takes such a table and the dimensions that are to be listed, and gives the places
 and each entry's id and name, or every fault at once. A dimension along which the program itself

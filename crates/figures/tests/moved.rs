@@ -265,7 +265,7 @@ fn a_figure_without_a_rule_is_a_fault() {
         &[now("takings", "1")],
     )
     .unwrap_err();
-    assert_eq!(fault.to_string(), "no rule for figure `takings`");
+    assert_eq!(fault.to_string(), "there is no figure `takings`");
 }
 
 #[test]

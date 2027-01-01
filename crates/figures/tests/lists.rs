@@ -69,14 +69,14 @@ fn keys_that_are_no_dimension_are_the_callers() {
 }
 
 #[test]
-fn every_dimension_has_a_list_with_at_least_one_entry() {
+fn every_dimension_has_a_list_and_it_may_be_empty() {
     assert_eq!(
         read("shop = []").expect_err("no fault"),
-        [
-            "owner: write the list: owner = [{ id = \"..\", name = \"..\" }]",
-            "shop: name at least one: shop = [{ id = \"..\", name = \"..\" }]",
-        ]
+        ["owner: write the list: owner = [{ id = \"..\", name = \"..\" }]"]
     );
+    let lists = read("shop = []\nowner = []").unwrap();
+    assert_eq!(lists.places(), []);
+    assert_eq!(lists.entries("shop"), []);
 }
 
 #[test]

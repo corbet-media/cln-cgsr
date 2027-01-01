@@ -109,17 +109,17 @@ impl Rules {
         for (name, rule) in &self.figure {
             if !is_field_name(name) {
                 faults.push(Fault::new(format!(
-                    "the rule `{name}` cannot be a field's name: a letter, then letters, digits, `.`, `_` or `-`"
+                    "figure.{name} cannot be a field's name: a letter, then letters, digits, `.`, `_` or `-`"
                 )));
             }
             if rule.unit.trim().is_empty() {
                 faults.push(Fault::new(format!(
-                    "the rule of {name} has no unit: write one"
+                    "figure.{name} has no unit: write one, for a plain count too, such as unit = \"meals\""
                 )));
             }
             if rule.digits > MOST_DIGITS {
                 faults.push(Fault::new(format!(
-                    "the rule of {name} asks for {} digits: at most {MOST_DIGITS} can be held",
+                    "figure.{name} asks for {} digits: at most {MOST_DIGITS} can be held",
                     rule.digits
                 )));
             }
@@ -127,7 +127,7 @@ impl Rules {
             for (key, limit) in [("why_relative", rule.why_relative), ("why_by", rule.why_by)] {
                 if limit.is_some_and(|limit| limit < Decimal::ZERO) {
                     faults.push(Fault::new(format!(
-                        "the rule of {name} has a {key} below 0: write 0 or more"
+                        "figure.{name} has a {key} below 0: write 0 or more"
                     )));
                 }
             }
@@ -135,12 +135,12 @@ impl Rules {
             for dimension in &rule.by {
                 if !self.dimensions.contains_key(dimension) {
                     faults.push(Fault::new(format!(
-                        "{name} is counted by `{dimension}`, which is no dimension of the report"
+                        "figure.{name} is counted by `{dimension}`, which is no dimension of the report"
                     )));
                 }
                 if !seen.insert(dimension) {
                     faults.push(Fault::new(format!(
-                        "{name} is counted by `{dimension}` twice: name it once"
+                        "figure.{name} is counted by `{dimension}` twice: name it once"
                     )));
                 }
             }
@@ -158,7 +158,7 @@ impl Rules {
                     for (name, rule) in [(total, a), (part, b)] {
                         if rule.is_none() {
                             faults.push(Fault::new(format!(
-                                "the sum of {total} names {name}, which has no rule"
+                                "the sum of {total} names {name}, and there is no figure.{name}"
                             )));
                         }
                     }

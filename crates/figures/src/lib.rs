@@ -15,8 +15,12 @@
 //!   and listed.
 //! - [`Figures::all`] and [`Figures::show`]: each figure with its [`Place`] and its finished text,
 //!   which is what a page is filled from.
+//! - [`take`]: a figures file made from the export of an office, which has a column for each figure.
 //! - [`moved`]: the figures of a run held against those of the run before: which of them moved
 //!   so far that a reason is owed.
+//!
+//! A line with an empty value and a source says that there is no number, and why: see
+//! [`Figures::without_number`].
 //!
 //! An empty cell holds for every value of its dimension. Which value a page shows is decided by
 //! whoever fills the page; here a file is only refused when two lines would hold at one place.
@@ -29,6 +33,7 @@ mod place;
 mod read;
 mod rules;
 mod show;
+mod take;
 
 use std::fmt;
 
@@ -36,11 +41,13 @@ pub use lists::{Entry, ListFault, Lists};
 pub use moved::{At, Change, Moved, moved};
 pub use place::Place;
 pub use read::{
-    Figure, Figures, LeftOut, Open, Refused, Unknown, Unsettled, read, read_earlier, read_open,
+    Figure, Figures, LeftOut, NO_NUMBER, NoNumber, Open, Refused, Unknown, Unsettled, read,
+    read_earlier, read_open,
 };
 pub use rules::{Rule, Rules};
 pub use rust_decimal::Decimal;
 pub use show::{Style, shown};
+pub use take::{Columns, by_hand, take};
 
 /// Something wrong with the rules, the places or the file. The text says what to do.
 #[derive(Clone, Debug, PartialEq, Eq)]

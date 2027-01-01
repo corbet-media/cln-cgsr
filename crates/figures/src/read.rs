@@ -29,6 +29,28 @@ pub struct Figure {
     pub line: u64,
 }
 
+/// What a page shows where there is no number: a figure that somebody said there is none of, and
+/// the value before where an earlier period never had the figure. A dash, so that it is not taken
+/// for a value or for nothing at all.
+pub const NO_NUMBER: &str = "\u{2013}";
+
+/// A figure of which there is no number, said on purpose: its line has an empty value and says in
+/// its source why. It is settled, not open: a report may go out with it. It is among no figures,
+/// so nothing compares it or asks why it moved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoNumber {
+    /// The figure's name.
+    pub name: String,
+    /// Where it holds, as [`Figure::place`]: the cells of its line, or for a total that no line
+    /// gives the point it is needed at.
+    pub place: Place,
+    /// Why there is none: the source of its line, or for a total over a part without a number
+    /// that part's.
+    pub source: String,
+    /// The line that says so.
+    pub line: u64,
+}
+
 /// A checked file: every figure the rules need is there once, and the sums agree.
 #[derive(Debug)]
 // `figures` is what they are.
@@ -37,6 +59,7 @@ pub struct Figures {
     rules: Rules,
     places: Vec<Place>,
     figures: Vec<Figure>,
+    without: Vec<NoNumber>,
     open: Vec<Open>,
     left_out: Vec<LeftOut>,
 }
@@ -156,6 +179,8 @@ struct Line {
     name: String,
     place: Place,
     value: Option<Decimal>,
+    /// The value cell is empty, which says there is no number; not so a cell that cannot be read.
+    empty: bool,
     unit: String,
     source: String,
     number: u64,
@@ -285,7 +310,6 @@ fn judged(
         return Err(refused(faults));
     }
     let (mut lines, all_read) = lines(rules, file, &mut faults).map_err(refused)?;
-    let is_part = |name: &str| rules.sum.values().any(|part| part == name);
     let mut left_out = Vec::new();
     if earlier.is_some() {
         // A figure the report no longer has. A name no figure could have is still a fault.
@@ -302,58 +326,38 @@ fn judged(
             !gone
         });
     }
-    let mut existing = BTreeMap::new();
-    // The lines of an earlier file at places today knows nothing of, by their index.
-    let mut gone = BTreeSet::new();
-    // The lines with something wrong of their own, by their index.
-    let mut unsound = BTreeSet::new();
-    for (i, line) in lines.iter_mut().enumerate() {
-        if !check_line(rules, line, &mut faults) {
-            unsound.insert(i);
-        }
-        if exists(places, &line.place, &mut existing) {
-            continue;
-        }
-        match earlier.and_then(|along| unknown(places, along, &line.place)) {
-            Some(unknown) => {
-                gone.insert(i);
-                left_out.push(LeftOut {
-                    line: line.number,
-                    name: line.name.clone(),
-                    unknown,
-                    counted: is_part(&line.name),
-                });
-            }
-            None => faults.push(Fault::at(
-                line.number,
-                format!("no place {} exists: check these cells", line.place),
-            )),
-        }
-    }
+    let (gone, unsound) = check_lines(
+        rules,
+        places,
+        earlier,
+        &mut lines,
+        (&mut faults, &mut left_out),
+    );
     left_out.sort_by_key(|left| left.line);
     let counted = lay_out(rules, &lines, &mut faults);
     // A line is judged against every place, what has to be there only against these.
     let there = earlier.map_or_else(|| places.to_vec(), |along| spoken(places, along, &lines));
     faults.sort_by_key(|fault| fault.lines.first().copied().unwrap_or(u64::MAX));
-    let mut open = Vec::new();
-    // With a line that could not be read at all, "missing" might only mean that line.
-    if all_read {
-        check_needed(
-            rules,
-            (&there, earlier.is_some()),
-            &lines,
-            &counted,
-            &mut faults,
-            &mut open,
-        );
-    }
     let read = Read {
         lines: &lines,
         counted: &counted,
         gone: &gone,
         unsound: &unsound,
     };
-    let disputed = check_sums(rules, &there, &read, earlier, &mut open);
+    let (none, without) = without_number(rules, &there, &read, earlier, &mut faults);
+    let mut open = Vec::new();
+    // With a line that could not be read at all, "missing" might only mean that line.
+    if all_read {
+        check_needed(
+            rules,
+            (&there, earlier.is_some()),
+            &read,
+            &none,
+            &mut faults,
+            &mut open,
+        );
+    }
+    let disputed = check_sums(rules, &there, (&read, &none), earlier, &mut open);
     if !faults.is_empty() {
         return Err(Refused { faults, open });
     }
@@ -376,9 +380,51 @@ fn judged(
         rules: rules.clone(),
         places: there,
         figures,
+        without,
         open,
         left_out,
     })
+}
+
+/// Says what is wrong with each line by itself and with its place. Returns, by their index, the
+/// lines of an earlier file at places today knows nothing of, and those with something wrong of
+/// their own.
+fn check_lines(
+    rules: &Rules,
+    places: &[Place],
+    earlier: Option<&str>,
+    lines: &mut [Line],
+    (faults, left_out): (&mut Vec<Fault>, &mut Vec<LeftOut>),
+) -> (BTreeSet<usize>, BTreeSet<usize>) {
+    let mut existing = BTreeMap::new();
+    // The lines of an earlier file at places today knows nothing of, by their index.
+    let mut gone = BTreeSet::new();
+    // The lines with something wrong of their own, by their index.
+    let mut unsound = BTreeSet::new();
+    for (i, line) in lines.iter_mut().enumerate() {
+        if !check_line(rules, line, faults) {
+            unsound.insert(i);
+        }
+        if exists(places, &line.place, &mut existing) {
+            continue;
+        }
+        match earlier.and_then(|along| unknown(places, along, &line.place)) {
+            Some(unknown) => {
+                gone.insert(i);
+                left_out.push(LeftOut {
+                    line: line.number,
+                    name: line.name.clone(),
+                    unknown,
+                    counted: rules.sum.values().any(|part| *part == line.name),
+                });
+            }
+            None => faults.push(Fault::at(
+                line.number,
+                format!("no place {} exists: check these cells", line.place),
+            )),
+        }
+    }
+    (gone, unsound)
 }
 
 fn place_faults(rules: &Rules, places: &[Place]) -> Vec<Fault> {
@@ -388,7 +434,9 @@ fn place_faults(rules: &Rules, places: &[Place]) -> Vec<Fault> {
         )];
     }
     let named: BTreeSet<&String> = places.iter().flat_map(|place| place.0.keys()).collect();
-    let mut faults: Vec<Fault> = named
+    // A figure counted by a dimension that no place names is needed nowhere: its list is empty.
+    // A caller that forgot one of its own is told of every line that names it.
+    named
         .iter()
         .filter(|dimension| !rules.dimensions.contains_key(**dimension))
         .map(|dimension| {
@@ -396,22 +444,11 @@ fn place_faults(rules: &Rules, places: &[Place]) -> Vec<Fault> {
                 "the places name `{dimension}`, which is no dimension of the report"
             ))
         })
-        .collect();
-    // Without this a figure counted by a dimension no place names would be needed nowhere,
-    // and a file without it would pass.
-    for (name, rule) in &rules.figure {
-        if needed(rule, places).is_empty() {
-            faults.push(Fault::new(format!(
-                "{name} is counted by {}, and no place that exists names all of it",
-                rule.by.join(", ")
-            )));
-        }
-    }
-    faults
+        .collect()
 }
 
 /// The points at which a figure is needed: each place that exists, cut to what it is counted by.
-fn needed(rule: &Rule, places: &[Place]) -> BTreeSet<Place> {
+pub(crate) fn needed(rule: &Rule, places: &[Place]) -> BTreeSet<Place> {
     places
         .iter()
         .map(|place| place.cut(&rule.by))
@@ -488,6 +525,7 @@ fn lines(
         }
         let cell = |column: &str| cells[columns[column]].clone();
         let value = cell("value");
+        let empty = value.is_empty();
         lines.push(Line {
             name: cell("name"),
             place: rules
@@ -496,13 +534,15 @@ fn lines(
                 .map(|d| (d.clone(), cell(d)))
                 .filter(|(_, v)| !v.is_empty())
                 .collect(),
-            value: match decimal(&value) {
-                Ok(value) => Some(value),
-                Err(message) => {
+            value: match (!empty).then(|| decimal(&value)) {
+                Some(Ok(value)) => Some(value),
+                Some(Err(message)) => {
                     faults.push(Fault::at(number, message));
                     None
                 }
+                None => None,
             },
+            empty,
             unit: cell("unit"),
             source: cell("source"),
             number,
@@ -561,7 +601,7 @@ fn columns<'a>(
 
 /// Digits, at most one point with digits on both sides, at most a minus in front. A thousands
 /// mark or a decimal comma would be read differently from country to country.
-fn decimal(value: &str) -> Result<Decimal, String> {
+pub(crate) fn decimal(value: &str) -> Result<Decimal, String> {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let unsigned = value.strip_prefix('-').unwrap_or(value);
     let plain = match unsigned.split_once('.') {
@@ -592,20 +632,26 @@ fn check_line(rules: &Rules, line: &mut Line, faults: &mut Vec<Fault>) -> bool {
     } else if rule.is_none() {
         let known: Vec<&str> = rules.figure.keys().map(String::as_str).collect();
         fault(format!(
-            "no rule for figure `{name}`: the rules have {}",
+            "there is no figure `{name}`: the figures are {}",
             known.join(", ")
         ));
     }
-    if line.unit.is_empty() {
-        fault("no unit: write it".to_owned());
+    // Without a number there is nothing to be in a unit.
+    if line.unit.is_empty() && !line.empty {
+        let unit = rule.map_or("it", |rule| rule.unit.as_str());
+        fault(format!("no unit: write {unit}"));
     }
     if line.source.is_empty() {
-        fault("no source: say where the number comes from".to_owned());
+        fault(if line.empty {
+            "no value: write the number, or say in `source` why there is none".to_owned()
+        } else {
+            "no source: say where the number comes from".to_owned()
+        });
     }
     if let Some(rule) = rule {
         if !line.unit.is_empty() && line.unit != rule.unit {
             fault(format!(
-                "{name} is in {} by its rule, this line says {}: nothing is converted, hand it in in {}",
+                "{name} is in {}, this line says {}: nothing is converted, hand it in in {}",
                 rule.unit, line.unit, rule.unit
             ));
             // In another unit it is not a number a sum can be made of.
@@ -659,12 +705,13 @@ fn lay_out(rules: &Rules, lines: &[Line], faults: &mut Vec<Fault>) -> BTreeMap<S
 fn check_needed(
     rules: &Rules,
     (places, earlier): (&[Place], bool),
-    lines: &[Line],
-    counted: &BTreeMap<String, Counted>,
+    read: &Read,
+    none: &Nones,
     faults: &mut Vec<Fault>,
     open: &mut Vec<Open>,
 ) {
-    for (name, figure) in counted {
+    let lines = read.lines;
+    for (name, figure) in read.counted {
         // A figure an earlier period never gives was not one of its figures.
         if earlier && figure.lines.is_empty() {
             continue;
@@ -673,6 +720,8 @@ fn check_needed(
         let mut said = BTreeSet::new();
         for point in needed(&rules.figure[name], places) {
             match figure.holding(&point).as_slice() {
+                // A total over a part without a number has none, with or without a line.
+                [] if none.contains_key(&(name.clone(), point.clone())) => {}
                 [] => open.push(Open {
                     fault: Fault::new(missing(name, &point, earlier)),
                     name: name.clone(),
@@ -728,7 +777,7 @@ fn missing(name: &str, point: &Place, earlier: bool) -> String {
     let or = if earlier {
         format!(", unless it stood somewhere else then, {MOVED}")
     } else {
-        String::new()
+        "; where there is no number, leave `value` empty and say why in `source`".to_owned()
     };
     format!("{name} is missing at {point}: add a line{or}")
 }
@@ -743,6 +792,109 @@ fn disagrees(sums: &str, earlier: bool) -> String {
     format!("{sums}: one of them is wrong{or}")
 }
 
+/// The points without a number, by figure: why, and the line that says so.
+type Nones = BTreeMap<(String, Place), (String, u64)>;
+
+/// The figures without a number: those whose line says so, and every total over one of these,
+/// which has none either. A total given all the same is a fault. Returns them by point, and as
+/// they are listed: a line once, and each point of a total that no line gives.
+fn without_number(
+    rules: &Rules,
+    places: &[Place],
+    read: &Read,
+    along: Option<&str>,
+    faults: &mut Vec<Fault>,
+) -> (Nones, Vec<NoNumber>) {
+    // A line with a fault of its own says nothing: the file is refused for it.
+    let said = |i: &usize| read.lines[*i].empty && !read.unsound.contains(i);
+    let mut none = Nones::new();
+    let mut listed = Vec::new();
+    for (i, line) in read.lines.iter().enumerate() {
+        if said(&i) && !read.gone.contains(&i) && rules.figure.contains_key(&line.name) {
+            listed.push(NoNumber {
+                name: line.name.clone(),
+                place: line.place.clone(),
+                source: line.source.clone(),
+                line: line.number,
+            });
+        }
+    }
+    for (name, figure) in read.counted {
+        for point in needed(&rules.figure[name], places) {
+            if let [i] = figure.holding(&point).as_slice()
+                && said(i)
+            {
+                let line = &read.lines[*i];
+                none.insert((name.clone(), point), (line.source.clone(), line.number));
+            }
+        }
+    }
+    // Totals may be parts of totals: until no further one is found.
+    loop {
+        let known = none.len();
+        for (total, part) in &rules.sum {
+            // A total an earlier period never gives was not one of its figures.
+            let never = read
+                .counted
+                .get(total)
+                .is_some_and(|total| total.lines.is_empty());
+            if along.is_some() && never {
+                continue;
+            }
+            for point in needed(&rules.figure[total], places) {
+                let key = (total.clone(), point.clone());
+                if none.contains_key(&key) {
+                    continue;
+                }
+                let under = parts(rules, places, part, &point);
+                let below = under.iter().find_map(|at| {
+                    let (why, line) = none.get(&(part.clone(), at.clone()))?;
+                    Some((format!("{part} at {at}"), why.clone(), *line))
+                });
+                // A closed shop of an earlier period counts in the totals it stood under.
+                let below = below.or_else(|| {
+                    let closed = read.gone.iter().find(|i| {
+                        let line = &read.lines[**i];
+                        line.name == *part
+                            && said(i)
+                            && matches!(stands(&line.place, &point, along), Stands::Under)
+                    })?;
+                    let line = &read.lines[*closed];
+                    let at = format!("{part} at {}", line.place);
+                    Some((at, line.source.clone(), line.number))
+                });
+                let Some((below, why, line)) = below else {
+                    continue;
+                };
+                match read.counted.get(total).map(|c| c.holding(&point)) {
+                    Some(held) if !held.is_empty() => {
+                        let given = &read.lines[held[0]];
+                        if !given.empty {
+                            faults.push(Fault::at(
+                                given.number,
+                                format!(
+                                    "{total} at {point} is given a number, though {below} has none (line {line}): leave its `value` empty too and say why in `source`, or hand in a figure of its own that says what it counts"
+                                ),
+                            ));
+                        }
+                    }
+                    _ => listed.push(NoNumber {
+                        name: total.clone(),
+                        place: point.clone(),
+                        source: why.clone(),
+                        line,
+                    }),
+                }
+                none.insert(key, (why, line));
+            }
+        }
+        if none.len() == known {
+            break;
+        }
+    }
+    (none, listed)
+}
+
 /// A total agrees with its parts, exactly and before any rounding. A total that does not, or
 /// that has an open part, is open; the lines that give one are returned, by their index. `gone`
 /// are the lines of an earlier file at places today knows nothing of: they count as parts, and
@@ -750,7 +902,7 @@ fn disagrees(sums: &str, earlier: bool) -> String {
 fn check_sums(
     rules: &Rules,
     places: &[Place],
-    read: &Read,
+    (read, none): (&Read, &Nones),
     along: Option<&str>,
     open: &mut Vec<Open>,
 ) -> BTreeSet<usize> {
@@ -769,6 +921,11 @@ fn check_sums(
     };
     for (total, part) in &rules.sum {
         for point in needed(&rules.figure[total], places) {
+            // Without a number there is no sum to hold it against, and one given all the same
+            // is a fault of its own.
+            if none.contains_key(&(total.clone(), point.clone())) {
+                continue;
+            }
             let Some((said, index)) = read.value(total, &point) else {
                 continue;
             };
@@ -803,7 +960,7 @@ fn check_sums(
             }
         }
     }
-    spread(rules, places, read, &mut out, open);
+    spread(rules, places, (read, none), &mut out, open);
     out.into_keys().collect()
 }
 
@@ -812,7 +969,13 @@ type Out = BTreeMap<usize, (Unsettled, Fault)>;
 
 /// What is open spreads: to every point a line that is left out holds at, and to every total
 /// over an open part. Until nothing more becomes open, because totals may be parts of totals.
-fn spread(rules: &Rules, places: &[Place], read: &Read, out: &mut Out, open: &mut Vec<Open>) {
+fn spread(
+    rules: &Rules,
+    places: &[Place],
+    (read, none): (&Read, &Nones),
+    out: &mut Out,
+    open: &mut Vec<Open>,
+) {
     loop {
         let known = open.len();
         for (total, part) in &rules.sum {
@@ -829,7 +992,8 @@ fn spread(rules: &Rules, places: &[Place], read: &Read, out: &mut Out, open: &mu
                     open.iter()
                         .any(|one| one.name == name && one.place == *point)
                 };
-                if is_open(total, &point) {
+                // One without a number is settled, whatever else is open below it.
+                if is_open(total, &point) || none.contains_key(&(total.clone(), point.clone())) {
                     continue;
                 }
                 let line = read.value(total, &point).map(|(_, index)| index);
@@ -865,7 +1029,7 @@ fn spread(rules: &Rules, places: &[Place], read: &Read, out: &mut Out, open: &mu
 }
 
 /// The points of the parts of a total at `point`: every place that exists under it.
-fn parts(rules: &Rules, places: &[Place], part: &str, point: &Place) -> BTreeSet<Place> {
+pub(crate) fn parts(rules: &Rules, places: &[Place], part: &str, point: &Place) -> BTreeSet<Place> {
     let under: Vec<Place> = places
         .iter()
         .filter(|place| point.within(place))
@@ -894,6 +1058,13 @@ impl Figures {
         &self.left_out
     }
 
+    /// The figures of which there is no number, said on purpose; none of them is in
+    /// [`Figures::all`] or open.
+    #[must_use]
+    pub fn without_number(&self) -> &[NoNumber] {
+        &self.without
+    }
+
     /// Every figure, in the order of the file.
     #[must_use]
     pub fn all(&self) -> &[Figure] {
@@ -911,7 +1082,7 @@ impl Figures {
             .rules
             .figure
             .get(&figure.name)
-            .ok_or_else(|| Fault::new(format!("no rule for figure `{}`", figure.name)))?;
+            .ok_or_else(|| Fault::new(format!("there is no figure `{}`", figure.name)))?;
         shown(figure.value, rule.digits, &figure.unit, style)
     }
 }

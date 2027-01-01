@@ -50,9 +50,10 @@ pub struct Lists {
 
 impl Lists {
     /// Reads the list of each of `dimensions` from `table`, such as
-    /// `shop = [{ id = "alder", name = "Alder" }]`. Keys of `table` that are none of these are
-    /// the caller's and are passed over. A dimension along which the caller itself says what
-    /// exists, such as the month of a run, is not among them: add it to each place.
+    /// `shop = [{ id = "alder", name = "Alder" }]`. A list may be empty but not left out. Keys
+    /// of `table` that are none of these are the caller's and are passed over. A dimension along
+    /// which the caller itself says what exists, such as the month of a run, is not among them:
+    /// add it to each place.
     ///
     /// # Errors
     ///
@@ -138,10 +139,6 @@ fn entries<'a>(
         fault(faults, dimension, format!("write the list: {form}"));
         return Vec::new();
     };
-    // Without an entry nothing exists along the dimension, and its figures are needed nowhere.
-    if array.is_empty() {
-        fault(faults, dimension, format!("name at least one: {form}"));
-    }
     let others = dimensions.iter().copied().filter(|d| *d != dimension);
     let known: Vec<&str> = OWN.into_iter().chain(others).collect();
     let mut seen = BTreeSet::new();
